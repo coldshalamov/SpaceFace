@@ -72,7 +72,7 @@
     {"id":"hit2-first-picture","scope":"foundation","direction":"The glass of an early run shows the ship, the crate and the fight, at a size anyone can read.","parts":["PLAY-FIRST-FRAME-CLOSE","FX-PIT-GLASS-TRIM","PLAY-HANDHELD-GLASS"]},
     {"id":"hit2-first-again","scope":"foundation","direction":"Losing an early run, or leaving one, never costs a new pilot more than they were told.","parts":["PLAY-GRACE-THREE-RUNS","CONTENT-DEATH-ADVICE-ROPE","PLAY-PAUSE-KEEPS-YOUR-RUN"]},
     {"id":"hit2-rounds-cast","scope":"foundation","direction":"Rounds one to ten hand you the ships a haul is made of, and the biggest one comes last, by name.","parts":["SIM-ROUND-CLOSER","CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL"]},
-    {"id":"hit2-rounds-maw","scope":"foundation","direction":"The first boss is huge, it eats, and you win by feeding it.","parts":["SIM-MAW-BIG","SIM-MAW-THIRDS","SIM-MAW-MOUTHFUL","CONTENT-MAW-WORDS","SIM-MAW-SUPPLY","SIM-MAW-ARRIVES-EATING","FX-MAW-LAST-MEAL"]},
+    {"id":"hit2-rounds-maw","scope":"foundation","direction":"The broadside supplies a weapon. Return a shell, fire into the opening and take the jaw into round six.","parts":["SIM-MAW-BIG","SIM-MAW-THIRDS","SIM-MAW-MOUTHFUL","CONTENT-MAW-WORDS","SIM-MAW-SUPPLY","SIM-MAW-ARRIVES-EATING","FX-MAW-LAST-MEAL"]},
     {"id":"hit2-rounds-wing","scope":"foundation","direction":"Five aces, one Rope, and you see the last one coming.","parts":["SIM-WING-LAST-ACE","FX-WING-DIVE-TELL"]},
     {"id":"hit2-rounds-later","scope":"later","direction":"After the first win the run stops being the same run, and one boss plays your own game against you.","parts":["SIM-ROUND-DEAL","CONTENT-BOSS-THE-OTHER-ROPE"]},
     {"id":"hit-shop","scope":"foundation","direction":"Fit to sell: safe to look at, and honest about the languages it speaks.","parts":["FX-FLASH-BUDGET","PLAY-CALM-SWITCH-LINE","STRUCT-LANGUAGES-HONEST","STRUCT-SWARM-TEXT-LIST","DIRECT-SWARM-LANGUAGES"]},
@@ -14727,7 +14727,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 30,
+      "priority": 12,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -19040,12 +19040,12 @@
     {
       "id": "SIM-MAW-INHALE",
       "board": "engine",
-      "title": "The Iron Maw breathes in, and your haul goes with it",
+      "title": "Watch a real missed throw",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 21,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -19070,18 +19070,18 @@
         "test/capital-boss-score-contract.test.mjs",
         "test/w2-maw-feed.test.mjs"
       ],
-      "player": "In its second part the Maw opens wide and breathes in. Let go of a haul in front of it and the breath carries it home. Thrust clear, or be carried too.",
-      "design": "The breath aims your throw for you. It is the kind moment of the fight.\n1. src/data/encounters/capital-boss/iron-maw.js: add beat({ id: \"inhale\", title: \"Breathing in\", cue: \"maw.inhale\", trackTicks: 0, tellTicks: 120, activeTicks: 60, recoverTicks: 150, motion: { forward: 0, brake: true }, shapes: [sector(0, 0.52, 30, 120)], packet: packet({ thermal: 10 }), expose: THROW_WINDOW, field: { kind: \"pull\", shape: \"cone\", halfAngle: 0.52, radius: 300, accel: 160, pilotScale: 0.25, maxMass: 120, ticks: 150, toward: \"mouth\", mouthAhead: 96 }, counter: \"It breathes in. Let go of your haul.\" }). 96 is swarmMouth.centerAhead: read it from there. The pattern of act 2 (the_broken_rudder) becomes [\"keelbreaker\", \"port_battery\", \"inhale\", \"crossing_fire\"]. Acts 1 and 3 do not breathe in. The act callouts are SIM-MAW-MOUTHFUL's; leave them.\n2. src/combat/capitalBossGeometry.js readIronMawMouth: jawOpen is also true while fight.field?.beatId === \"inhale\" and fight.clock < fight.field.until. src/sim/runtime/simReadModel.js, the capitalBossPresentation projection: for a Swarm Maw also send field: { beatId, until }, or on screen the jaw stays shut while it breathes in.\n3. src/combat/capitalBossFields.js: a haul must not be too heavy to breathe in. In the candidate loop the mass compared with maxMass is readHaul(state, body)?.coreMass ?? mass (readHaul from src/combat/haulState.js), and for a body of the haul in flight or on the Rope that is the core alone. The push itself still uses the real mass, so a big haul comes at the same pace as a crate. The pilot is pulled at a quarter, 40 WU/s2, so full thrust always gets out, and F always frees the Rope.\n4. A loose body that drifts in by itself still earns nothing and does nothing: the credit rule in src/systems/capitalBossEncounters.js stays. A haul the pilot let go of is the pilot's, whatever carried it the last stretch.\n5. The score contract holds: tellTicks - trackTicks is 90 or more, activeTicks 60 or less.\n6. plans/first-hour/briefs/dir.bosses.md B1, the inhale paragraph: 300, not 420, because the whole cone must be on the glass; the answer is \"Let go of your haul\".",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/combat/capitalBossFields.js,src/sim/runtime/simReadModel.js,plans/first-hour/briefs/dir.bosses.md,test/maw-inhale.test.mjs -- node --test test/maw-inhale.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/main-event-maw.test.mjs test/capital-boss-score-contract.test.mjs test/w2-maw-feed.test.mjs.\nThe new test drives a live Swarm Maw into act 2 and waits for the breath. A haul of three made in the room and let go 250 ahead of the jaw is swallowed as one mouthful inside the 150 ticks and the part ends at 204. A 20 t shell case is carried in. A 400 t rock is not moved. A pilot at full thrust leaves the cone. The pattern of act 2 is exactly the list above. The page's copy of the state (createDomainDiffer, as in test/swarm-maw-climax.test.mjs) reads the jaw open during the breath.\nnode scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/combat/capitalBossFields.js,src/sim/runtime/simReadModel.js,plans/first-hour/briefs/dir.bosses.md,test/maw-inhale.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/combat/capitalBossFields.js,src/sim/runtime/simReadModel.js,plans/first-hour/briefs/dir.bosses.md,test/maw-inhale.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/SIM-MAW-INHALE, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.\nLook: node scripts/engine/world-stills.mjs show boss-iron-maw-t800.",
+      "player": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
+      "design": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
+      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/rc-02-iron-maw-boss-score.test.mjs test/main-event-maw.test.mjs test/capital-boss-score-contract.test.mjs test/w2-maw-feed.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-MAW-INHALE"
       ],
       "leadNotes": [
-        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
+        "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
-      "outcome": "At two thirds hull the Maw opens wide and breathes in: everything loose in front of it slides toward the jaw. Throw a live Dart into the stream and it goes off inside; thrust out of the cone or get eaten by the draught.",
+      "outcome": "Watch a real missed throw. Preserve a readable miss and the direction chosen by the pilot. Try clearer throat motion before any aim correction.",
       "brief": "plans/first-hour/briefs/dir.bosses.md"
     },
     {
@@ -19739,8 +19739,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "STRUCT-SPLIT-AUDIO",
-        "SIM-MAW-INHALE"
+        "STRUCT-SPLIT-AUDIO"
       ],
       "files": [
         "src/audio/bossTellAudio.js",
@@ -21739,15 +21738,14 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 16,
+      "priority": 44,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-HULL-SIGNATURES",
-        "CONTENT-MID-SHELF-RECEIPTS"
+        "CONTENT-HULL-SIGNATURES"
       ],
       "files": [
         "src/ui/station/screens/shipworks.js"
@@ -21767,7 +21765,7 @@
         "FND:FX-HULL-SHOP-CARD"
       ],
       "leadNotes": [
-        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
+        "Read the installed hull signature directly. Price receipts are a separate concern. Keep the slot empty when a hull has no such rule."
       ],
       "outcome": "Looking at any hull in the yard, the pilot reads one dry clerk's line under its name (\"Rams a rock, keeps the change.\") and knows the one thing it does that no other hull does.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
@@ -21825,7 +21823,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 14,
+      "priority": 48,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -24374,7 +24372,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 31,
+      "priority": 49,
       "seat": "codex",
       "budgetMin": 110,
       "parallelSafe": true,
@@ -24418,7 +24416,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 36,
+      "priority": 49,
       "seat": "codex",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -24454,7 +24452,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 20,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -24493,7 +24491,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 21,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -24539,7 +24537,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 26,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -24584,7 +24582,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 22,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -24625,7 +24623,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 30,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -24710,7 +24708,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 32,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -29978,7 +29976,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 62,
+      "priority": 28,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -33753,7 +33751,6 @@
         "FX-HAUL-IN-THE-HANDS",
         "PLAY-PAD-TELEKINESIS",
         "CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL",
-        "SIM-MAW-MOUTHFUL",
         "CONTENT-MAW-WORDS",
         "PLAY-BOSS-FRAME",
         "SIM-TOOLS-ARRIVE"
@@ -34057,7 +34054,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 32,
+      "priority": 18,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -34105,12 +34102,12 @@
     {
       "id": "SIM-MAW-MOUTHFUL",
       "board": "engine",
-      "title": "Feed the Maw a haul: three, three, then five",
+      "title": "Compare a loaded swing against returning one shell",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 16,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 120,
       "parallelSafe": true,
@@ -34147,78 +34144,71 @@
         "test/iron-maw-feed-flare.test.mjs",
         "test/swarm-boss-rites.test.mjs"
       ],
-      "player": "It opens its mouth. Swing a haul of three in and a whole part of it goes. Do it again. The last mouthful has to be five, and you have to let go of it.",
-      "design": "A mouthful is a haul that crosses the open mouth. One mouthful is one bite, whatever is in it. \"The record\" below is the Maw's own, in state.capitalBossEncounters.fights. The page never sees state.haul: it sees only what src/sim/runtime/simReadModel.js sends.\n1. src/data/encounters/capital-boss/iron-maw.js, swarmMouth.parts gains need and word: { endsAt: 0.68, need: 3, word: \"Feed it three\" }, { endsAt: 0.30, need: 3, word: \"Feed it three\" }, { endsAt: 0, need: 5, word: \"Feed it five\" }. Add smallBite: [0.12, 0.12, 0.06], singleBite: [1, 1, 0.5], jamTicks: 180. ironMawPart (src/combat/capitalBossGeometry.js) returns need and word too.\n2. src/systems/haul.js: a method takeHaul(from, { hitId, x, z }), from \"held\" (state.haul) or \"flying\" (state.haulFlying), called as ctx.registry.get(\"haul\").takeHaul(from, { hitId: boss.id, x: mouth.x, z: mouth.z }); the burst below uses those three. It ends that haul with no burst and returns { coreId, shipIds, count }. Empty the record first: then removing the core, which ends the Rope, drops nothing. The ships stay marked aboard, so physics gives them no body back. Emit haul:burst { count, coreId, x, z, radius, speed, word: haulWordFor(count), onBoss: true, struck: 1, reason: \"eaten\", shipIds, hitId: the Maw's id }, the same shape as any burst (SIM-HAUL-PAYS added the last two), so the word and the hold play.\n3. src/systems/capitalBossEncounters.js scanSwarmMawIntake: once the mouth is known to be open, look first at state.haulFlying and state.haul. One crosses when its core passes the swept test the loop below uses, or when a ship aboard stands within its own radius of the mouth circle now (a ship aboard has no body, so the loop never sees it). In the loop, skip a body with _haul \"core\", so a core is never eaten without its ships. A roped body with nothing aboard is ordinary and bites as today. A jammed jaw eats like any open one, so a second haul thrown in quickly counts. If the eaten core is trackedSling, return it, as the loop does.\n4. The swallow takes 21 ticks (0.35 s), and the bite lands at the end of it, so the hull is still whole when it swells (FX-MAW-LAST-MEAL). When a haul crosses: takeHaul, remove the core, set state.swarm.mawFedAt, set record.mawSwallow = { count, part, full, until: clock + 21, shipIds }, then emit capitalBoss:mawSwallowed once, for the core, and capitalBoss:mouthful { fightId, bossId, count, part, full, x, z }. full is count >= need. While mawSwallow is set readIronMawMouth returns null: its mouth is full.\n5. The meal. The ships are removed one after another, evenly over the 21 ticks. Until its turn each one closes a quarter of the distance to the mouth centre every tick; nothing else moves it. When the fight is over remove the rest at once: update() skips a terminal fight, so do it before that skip.\n6. At the end, in update(): clear mawSwallow, write record.lastMouthful = { count, tick, full }, and only then route the packet, because the last one runs the Maw's whole death inside the call. It comes from the player, structuralHull: full pays boss.hullMax, and the part's end stops it exactly (SIM-MAW-THIRDS); less pays hullMax x smallBite[part] x count. If guns ended that part during the swallow, it pays nothing: damage never carries over.\n7. In parts one and two a haul still on the Rope counts the same as one let go. In the last part only state.haulFlying is eaten: one on the Rope swings through the mouth untouched, and the word reads \"Let go\". That is the reason to press F.\n8. When a bite ends a part and the Maw lives, the jaw jams open for jamTicks: triggerMawStun with a length argument. The next act sets its own nextAt a tick later, so make canStartMawCast return false, first line, while record.mawStunUntil > record.clock, and while mawSwallow is set.\n9. Single things: in swallowMawPayload the multiplier for a thrown body is 3. It becomes singleBite[part], for every single body, so one wreck is always worth less than one ship of a haul. A closed jaw is just hull: a haul in flight bursts on it, and one on the Rope is knocked, as on any boss.\n10. The words. The act callouts in iron-maw.js become \"Feed it three\", \"Feed it three\", \"Feed it five\". Where SIM-MAW-THIRDS writes hullPartEnd, also write record.mawWord: \"Let go\" when the Maw is in its last part and state.haul holds five or more, else the part's word. ironMawRecoveryInstruction(state) returns the live fight's mawWord, or \"\". simReadModel.js, the capitalBossPresentation projection: for a Swarm Maw send mawWord, mawStunUntil and mawSwallow { until, part, full } beside recovery. None crosses today, so on screen a jammed jaw looks shut. Delete recoveryThrowInstruction, recoveryLatchInstruction, recoveryHullInstruction and hasLiveMawPayload. A champion that borrows this fight in a hull without a mouth (hasSwarmIronMawMouth is false: Cryo's round 5) shows none of the \"Feed it\" words. There the callout and mawWord are \"\", and it is fought down like any hull.\nRewrite the tests that pin the old words or the old triple bite, with the new rule in the message: w2-maw-feed, main-event-maw, rc-02-iron-maw-boss-score, rc-463-boss-read-4242, swarm-boss-rites (the act 2 callout), swarm-maw-climax. Round 5's own line and the design pages are CONTENT-MAW-WORDS, right after this.\nOne more test, through the live path: three ships let go into the open mouth pay 27 Scrap; three taken off the Rope pay nothing.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,src/systems/haul.js,test/w2-maw-feed.test.mjs,test/main-event-maw.test.mjs,test/rc-02-iron-maw-boss-score.test.mjs,test/rc-463-boss-read-4242.test.mjs,test/swarm-maw-climax.test.mjs,test/swarm-boss-rites.test.mjs,test/maw-mouthful.test.mjs -- node --test test/maw-mouthful.test.mjs test/w2-maw-feed.test.mjs test/main-event-maw.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/rc-463-boss-read-4242.test.mjs test/swarm-maw-climax.test.mjs test/iron-maw-feed-flare.test.mjs test/swarm-boss-rites.test.mjs.\nThe new test makes its hauls the way a player does: a roped core breaks real Wasps in the live Foundry until 2, 3, 4 or 5 are aboard, then it is swung or let go at the open mouth. Never fill the haul by hand. Three on the Rope takes the Maw to 462. Two takes 24 percent. Four in the last part takes 24 percent and does not kill. Five on the Rope in the last part is not eaten and the word is \"Let go\". The same five, let go, kill it, and record.lastMouthful already reads 5 when capitalBoss:mawDeath is heard. Three, three and five is a win, and all three parts were seen. A closed jaw eats nothing and the haul bursts. Every bite lands 21 ticks after the haul goes in. After one that ends a part no attack starts for 180 ticks. No wreck from a mouthful is left in the room, the last one included.\nIt also mirrors the state through createDomainDiffer and applyDomainPathUpdate, as test/swarm-maw-climax.test.mjs does, and reads the page's copy: the jam reads open there, and the word is \"Let go\" there.\nnode scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,src/systems/haul.js,test/w2-maw-feed.test.mjs,test/main-event-maw.test.mjs,test/rc-02-iron-maw-boss-score.test.mjs,test/rc-463-boss-read-4242.test.mjs,test/swarm-maw-climax.test.mjs,test/swarm-boss-rites.test.mjs,test/maw-mouthful.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,src/systems/haul.js,test/w2-maw-feed.test.mjs,test/main-event-maw.test.mjs,test/rc-02-iron-maw-boss-score.test.mjs,test/rc-463-boss-read-4242.test.mjs,test/swarm-maw-climax.test.mjs,test/swarm-boss-rites.test.mjs,test/maw-mouthful.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/SIM-MAW-MOUTHFUL, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.\nLook: node scripts/engine/world-stills.mjs show maw-feed-flare.",
+      "player": "Compare a loaded swing against returning one shell. Keep a single shell useful through the whole fight. Revisit numeric thresholds only if pilots cannot tell why a heavier load matters.",
+      "design": "Compare a loaded swing against returning one shell. Keep a single shell useful through the whole fight. Revisit numeric thresholds only if pilots cannot tell why a heavier load matters.",
+      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/w2-maw-feed.test.mjs test/main-event-maw.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/rc-463-boss-read-4242.test.mjs test/swarm-maw-climax.test.mjs test/iron-maw-feed-flare.test.mjs test/swarm-boss-rites.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-MAW-MOUTHFUL"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
-      "outcome": "It opens its mouth. Swing a haul of three in and a whole part of it goes. Do it again. The last mouthful has to be five, and you have to let go of it.",
+      "outcome": "Compare a loaded swing against returning one shell. Keep a single shell useful through the whole fight. Revisit numeric thresholds only if pilots cannot tell why a heavier load matters.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
       "id": "CONTENT-MAW-WORDS",
-      "board": "design",
-      "title": "Round 5 tells you to feed it three",
+      "board": "inference",
+      "title": "Tell the pilot where a returned shell goes",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 17,
+      "priority": 11,
       "seat": "astra-high",
       "budgetMin": 30,
       "parallelSafe": true,
-      "movesReplays": true,
-      "serialOn": [
-        "replays"
-      ],
+      "movesReplays": false,
+      "serialOn": [],
       "dependsOn": [
-        "SIM-MAW-MOUTHFUL"
+        "SIM-MAW-THIRDS"
       ],
       "files": [
         "src/data/swarmCourse.js",
         "src/data/swarmCourseCast.js",
-        "plans/first-hour/briefs/dir.bosses.md",
-        "plans/first-hour/briefs/dir.rounds-foundry.md",
         "test/swarm-course.test.mjs",
-        "test/swarm-course-cast.test.mjs",
-        "test/swarm-one-instruction.test.mjs",
-        "test/rc-02-iron-maw-boss-score.test.mjs"
+        "test/swarm-one-instruction.test.mjs"
       ],
       "tests": [
         "test/swarm-course.test.mjs",
         "test/swarm-course-cast.test.mjs",
-        "test/swarm-hud-2.test.mjs",
-        "test/night-x58.test.mjs"
+        "test/swarm-one-instruction.test.mjs"
       ],
-      "player": "The round five card says \"It eats. Feed it three.\" and nothing on the glass still tells you to do it the old way.",
-      "design": "The fight changed in SIM-MAW-MOUTHFUL. Its words and its two design pages follow here.\n1. src/data/swarmCourse.js round 5: \"It eats. Feed it three.\" src/data/swarmCourseCast.js round 5: answer \"Feed it a haul when the jaw opens\", question \"Feed it a haul.\", and delete both deal lines (swarmDealLessonFrom then gives rounds 4 and 6). Do not regenerate the translation list: the lead runs npm run generate -- --only=localization once per batch.\n2. plans/first-hour/briefs/dir.bosses.md B1: the Swarm body is hull 680, 1,200 t, radius 56; three parts with these words; a fight of about 90 seconds; delete the Jaw spoil paragraph (CONTENT-BOSS-SPOILS-FIGHT-JAW writes the new one). dir.rounds-foundry.md round 5: Idea \"feed it what you broke\", Open as in step 1.\nswarm-course and swarm-course-cast pin the old line and the rounds with a deal: rewrite those cases with the new rule in the message.\ntest/swarm-one-instruction.test.mjs pins 'throw a Dart' in round 5's question: it takes the new words. test/rc-02-iron-maw-boss-score.test.mjs, the case about Kiln's three fight lines, pins round 5's answer as 'Throw anything in.': it takes the new answer.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourse.js,src/data/swarmCourseCast.js,plans/first-hour/briefs/dir.bosses.md,plans/first-hour/briefs/dir.rounds-foundry.md,test/swarm-course.test.mjs,test/swarm-course-cast.test.mjs,test/swarm-one-instruction.test.mjs,test/rc-02-iron-maw-boss-score.test.mjs -- node --test test/swarm-one-instruction.test.mjs test/swarm-course.test.mjs test/swarm-course-cast.test.mjs test/rc-02-iron-maw-boss-score.test.mjs.\nnode scripts/test-kit/own-tree.mjs --own=src/data/swarmCourse.js,src/data/swarmCourseCast.js,plans/first-hour/briefs/dir.bosses.md,plans/first-hour/briefs/dir.rounds-foundry.md,test/swarm-course.test.mjs,test/swarm-course-cast.test.mjs,test/swarm-one-instruction.test.mjs,test/rc-02-iron-maw-boss-score.test.mjs -- npm run -s check:sim:quick. Only words change, so a replay may move in its event digest and in nothing else; name any that does.",
+      "player": "The first broadside supplies the weapon. The jaw is the target.",
+      "design": "Set the existing Foundry round 5 short instruction to “Throw a shell into its jaw.” and the cast question to “After the broadside, throw a shell into its jaw.” Match the existing course test. Keep the live recovery instruction, timings, cast, input labels and alternate rooms intact.",
+      "check": "node --test test/swarm-course.test.mjs test/swarm-course-cast.test.mjs test/swarm-one-instruction.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:CONTENT-MAW-WORDS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Use the existing text seats. The pilot can still use a Dart, wreck or loose stone."
       ],
-      "outcome": "The round five card says \"It eats. Feed it three.\" and nothing on the glass still tells you to do it the old way.",
+      "outcome": "A player can plan a return before the jaw opens.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
       "id": "SIM-MAW-SUPPLY",
       "board": "engine",
-      "title": "There is always another haul to make for the Maw",
+      "title": "Count usable cases and bodies during the empty part of a real fight",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 21,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -34241,29 +34231,29 @@
         "test/main-event-maw.test.mjs",
         "test/swarm-maw-stall-pressure.test.mjs"
       ],
-      "player": "You never run out of ships to break while the Maw is alive. Wasps keep coming through the furnace door, three at a time.",
-      "design": "The Maw takes eleven ships to feed and the round owes seventeen. A pilot who shoots them or drops a haul must not be left with nothing. Today the top-up looks for \"two things to throw\", which rocks and shell cases satisfy, so it never sends the ships a haul is made of.\n1. src/data/encounters/capital-boss/iron-maw.js, swarmMouth.food becomes { minShips: 3, maxShipMass: 24, intervalTicks: 360, enemyId: \"wasp_swarmer\" }. withinWu and minThrowables go.\n2. src/systems/capitalBossEncounters.js: replace _mawThrowablesNear with _mawFoodShips(state): how many live ships hostile to the pilot, 24 or lighter, are anywhere in the room. Bosses do not count. Use the entity index by type, as the old function did.\n3. _stepMawFood: every 360 ticks of the fight, if fewer than three such ships live, spawn enough Wasps to make three, in one materializeWaveBatch call with the arguments it uses now and count set to the shortfall. They come through the furnace door as now, carry data.mawFood and leave after 20 s as now, and _clearMawFood removes them as now.\n4. Ships the round itself still owes are neither counted nor held back; this rule simply sends none while three live. The food stays outside the round's own count, as today, and the fight record stays the only owner of the clock.\ntest/rc-02-iron-maw-boss-score.test.mjs pins the old rule in \"the room feeds the pilot\": rewrite that case for three light ships.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/systems/capitalBossEncounters.js,test/rc-02-iron-maw-boss-score.test.mjs,test/maw-supply.test.mjs -- node --test test/maw-supply.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/w2-maw-feed.test.mjs test/main-event-maw.test.mjs test/swarm-maw-stall-pressure.test.mjs.\nThe new test runs the live round 5 fight, kills all seventeen, and leaves ten rocks lying about. Within 360 ticks three Wasps live, through the furnace door. Kill one and one comes back, never a fourth. With three Darts of the round alive none are sent. Once round 6 is planned no food Wasp is left.\nnode scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/systems/capitalBossEncounters.js,test/rc-02-iron-maw-boss-score.test.mjs,test/maw-supply.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/systems/capitalBossEncounters.js,test/rc-02-iron-maw-boss-score.test.mjs,test/maw-supply.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/SIM-MAW-SUPPLY, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.",
+      "player": "Count usable cases and bodies during the empty part of a real fight. Change supply only if the floor actually runs out.",
+      "design": "Count usable cases and bodies during the empty part of a real fight. Change supply only if the floor actually runs out.",
+      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/rc-02-iron-maw-boss-score.test.mjs test/w2-maw-feed.test.mjs test/main-event-maw.test.mjs test/swarm-maw-stall-pressure.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-MAW-SUPPLY"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
-      "outcome": "You never run out of ships to break while the Maw is alive. Wasps keep coming through the furnace door, three at a time.",
+      "outcome": "Count usable cases and bodies during the empty part of a real fight. Change supply only if the floor actually runs out.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
       "id": "SIM-MAW-ARRIVES-EATING",
       "board": "engine",
-      "title": "The Maw arrives eating",
+      "title": "Compare the first return with and without the entrance flourish",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 24,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -34288,29 +34278,29 @@
         "test/iron-maw-firebox.test.mjs",
         "test/w2-maw-feed.test.mjs"
       ],
-      "player": "Before it does anything else, the Maw opens its jaw and swallows one of its own Wasps. Now you know what it does.",
-      "design": "It teaches the rule by doing it. No card and no pause. The pilot flies the whole time and may rope that Wasp away first.\n1. src/data/encounters/capital-boss/iron-maw.js, swarmMouth.arrival: { ahead: 120, openTicks: 75, pull: 160, notBefore: 30, notAfter: 240 }.\n2. src/systems/capitalBossEncounters.js update(), for a started fight with hasSwarmIronMawMouth and no record.mawArrival: on the first tick from 30 on that the Maw is out of the gatehouse (foundryGatehouseBay(activeFoundryHall(state), boss.pos.x, boss.pos.z, 0) is false: it waits behind the shut door for its first two seconds), set record.mawArrival = { openUntil: clock + 75, waspId }. The first attack cannot come before tick 330, so nothing has to wait. Past tick 240, set { openUntil: 0, waspId: null } and skip it.\n3. The Wasp: 120 ahead of the mouth centre along the nose, at rest. Test the seat with swarmPlacementIsClear (src/systems/swarmSafety.js); if it is not clear, skip the whole thing. Spawn it by the materializeWaveBatch call _stepMawFood makes, with no foundryDoorId and with positions: [{ x, z, vx: 0, vz: 0 }], which seats it exactly there. Give it data.mawFood and data.mawArrivalMeal.\n4. Hold it with an order of its own, orders[capitalOrderKey(waspId)] = { fightId, scoreOwnsAttacks: true, suppressStockFire: true, forward: 0, brake: false, phase: \"meal\" }: only scoreOwnsAttacks stops its engines. The intake skips bodies with that flag, so let one with data.mawArrivalMeal past that test. While the mouth is open for the meal pull it toward the mouth centre at 160 WU/s2 with queuePhysicsImpulse every step, the way src/combat/capitalBossFields.js pushes its bodies. If it lives when the mouth shuts, delete the order: it is an ordinary food Wasp.\n5. src/combat/capitalBossGeometry.js readIronMawMouth: jawOpen is also true while fight.clock < fight.mawArrival?.openUntil. src/sim/runtime/simReadModel.js, the capitalBossPresentation projection: send mawArrival for a Swarm Maw, or nobody sees the jaw open. The bar lights and reads \"Feed it three\", as for any open jaw.\n6. The ordinary intake swallows it. Nobody threw it, so its credit is \"none\": no damage, no Scrap, no kill for the pilot. For this Wasp swallowMawPayload also sets state.swarm.mawFedAt, so the throat flares, sets openUntil to the present clock, so the jaw shuts, and emits audio:cue { id: \"combat.impact.slam\", gain: 0.8 }.\n7. A haul still held from round 4 that touches the mouth now is a real mouthful. That is allowed and is a good trick.\nSwarm round 5 only. Adventure, and the room champions with no mouth, start as they do today.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,test/maw-arrives-eating.test.mjs -- node --test test/maw-arrives-eating.test.mjs test/main-event-maw.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/iron-maw-firebox.test.mjs test/w2-maw-feed.test.mjs.\nThe new test starts round 5 in helios_core through the live system, once with the pilot near the start and once at the far end of the hall. Both times the jaw opens only when the Maw is out in the room, and the Wasp is gone within 75 ticks of it; the Maw still has 680, the pilot is paid nothing, no attack is telegraphed before it, and the pilot's thrust works throughout. Rope the Wasp as the jaw opens and drag it off, and it is not eaten. The page's copy of the state (createDomainDiffer, as in test/swarm-maw-climax.test.mjs) reads the mouth open too. An Adventure Maw gets no Wasp.\nnode scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,test/maw-arrives-eating.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/data/encounters/capital-boss/iron-maw.js,src/combat/capitalBossGeometry.js,src/systems/capitalBossEncounters.js,src/sim/runtime/simReadModel.js,test/maw-arrives-eating.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/SIM-MAW-ARRIVES-EATING, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records.\nLook: node scripts/engine/world-stills.mjs show boss-arena-iron-maw-entry.",
+      "player": "Compare the first return with and without the entrance flourish. Retain the early opportunity to steer and fire.",
+      "design": "Compare the first return with and without the entrance flourish. Retain the early opportunity to steer and fire.",
+      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/main-event-maw.test.mjs test/rc-02-iron-maw-boss-score.test.mjs test/iron-maw-firebox.test.mjs test/w2-maw-feed.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-MAW-ARRIVES-EATING"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
-      "outcome": "Before it does anything else, the Maw opens its jaw and swallows one of its own Wasps. Now you know what it does.",
+      "outcome": "Compare the first return with and without the entrance flourish. Retain the early opportunity to steer and fire.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
       "id": "FX-MAW-LAST-MEAL",
       "board": "art",
-      "title": "The last mouthful bursts the Maw from the inside",
+      "title": "Compare the physical split against its first readable frame",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 22,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -34336,18 +34326,18 @@
         "test/swarm-maw-aftermath.test.mjs",
         "test/feel-feedback.test.mjs"
       ],
-      "player": "The jaw snaps shut on five ships. The hull swells, a white seam runs from bow to stern, and it splits in half with everything it ate coming out of the back.",
-      "design": "This is the clip people send each other. SIM-MAW-MOUTHFUL already gives it time: the haul goes in, and 21 ticks later the bite lands and the Maw dies. So the swell plays on a whole hull and capitalBoss:mawDeath is the split. Build on the death it has (the seam fire in src/presentation/capitalBossPresentation.js, the two seconds of house light in src/render/renderer.js). Do not make a second death effect.\n1. src/systems/capitalBossRuntime.js: the capitalBoss:mawDeath payload gains lastMeal: record.lastMouthful.count when its tick is this one, else 0. A Maw worn down by guns can die of three. This one field is the only change to the simulation in this job.\n2. Every mouthful. src/render/ironMawFirebox.js: while fight.mawSwallow is set the mandibles shut in 60 ms and the throat goes out, whatever ironMawFeedJawHold says. The hull takes the 6 percent swell capitalBoss:mawSwallowed already asks for.\n3. The last one: capitalBoss:mouthful with part 2 and full true. src/render/feel.js asks _bodyImpactCompression.recordSwell for 0.12 over 0.35 s, which replaces the 0.06. The seam fire grows from the bow to the stern over the same 21 ticks, from #ff9a4d to white. The mawDeath that follows does not start its own.\n4. The split: src/render/vfx.js on capitalBoss:mawDeath, at once. One light at the centre through _flashLight, colour 0xffb35c, reach six times the hull's radius, full for 80 ms and gone by 500 ms. When lastMeal is 3 or more, also two calls to _spawnArcadeStructuralBurst with classId \"capital\", 10 apart, at the stern, facing straight back, moving at 220 WU/s: sparks and dark plates out of the back, from pieces the game already draws.\n5. Killed any other way (guns, a rock): the light, today's seam fire, nothing out of the stern.\n6. Reduced motion: no swell, one burst in place of two, and the light at the scale resolveVfxAccessibilityProfile gives.\nNo ring, no shake, no new material, no new light in the pool, and nothing that slows the fight: the slow moment belongs to FX-LAST-KILL-BEAT.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/presentation/capitalBossPresentation.js,src/render/ironMawFirebox.js,src/render/feel.js,src/render/vfx.js,src/systems/capitalBossRuntime.js,test/maw-last-meal.test.mjs -- node --test test/maw-last-meal.test.mjs test/iron-maw-firebox.test.mjs test/iron-maw-feed-flare.test.mjs test/swarm-maw-aftermath.test.mjs test/feel-feedback.test.mjs.\nThe new test kills a live Maw with a real haul of five: mouthful comes first and the swell is asked for at 0.12 while the hull is alive; mawDeath comes 21 ticks later with lastMeal 5, and brings the light and both bursts. Killed with a gun: lastMeal 0, the light, no swell, no burst. Under reduced motion: no swell, one burst.\nnode scripts/test-kit/own-tree.mjs --own=src/presentation/capitalBossPresentation.js,src/render/ironMawFirebox.js,src/render/feel.js,src/render/vfx.js,src/systems/capitalBossRuntime.js,test/maw-last-meal.test.mjs -- npm run -s check:sim:quick. node scripts/test-kit/own-tree.mjs --own=src/presentation/capitalBossPresentation.js,src/render/ironMawFirebox.js,src/render/feel.js,src/render/vfx.js,src/systems/capitalBossRuntime.js,test/maw-last-meal.test.mjs -- node scripts/engine/behaviour-lock.mjs record --only=boss-iron_maw --dir=.devshots/lock/FX-MAW-LAST-MEAL, then the same command with check in place of record. These replays move on purpose: the second run must match the first. Name them in the receipt and leave design/program/engine/replays alone; the lead re-records. Only the event digest may move, by that one field.\nLook: node scripts/engine/world-stills.mjs show maw-feed-flare, then boss-iron-maw-t800, and open both. In motion the lead judges it once.",
+      "player": "Compare the physical split against its first readable frame. Keep the jaw visible and the death effect independent of the winning weapon.",
+      "design": "Compare the physical split against its first readable frame. Keep the jaw visible and the death effect independent of the winning weapon.",
+      "check": "Compare the same input route with the shared maw capture. Retain the two halves, usable jaw and earned award. test/iron-maw-firebox.test.mjs test/iron-maw-feed-flare.test.mjs test/swarm-maw-aftermath.test.mjs test/feel-feedback.test.mjs",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-MAW-LAST-MEAL"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Parked comparison. Current reference is the stock Hornet in test/helpers/swarmMawFlight.mjs --clear."
       ],
-      "outcome": "The jaw snaps shut on five ships. The hull swells, a white seam runs from bow to stern, and it splits in half with everything it ate coming out of the back.",
+      "outcome": "Compare the physical split against its first readable frame. Keep the jaw visible and the death effect independent of the winning weapon.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
     },
     {
@@ -35548,7 +35538,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 44,
+      "priority": 15,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -38016,7 +38006,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 21,
+      "priority": 49,
       "seat": "astra-high",
       "budgetMin": 50,
       "parallelSafe": true,

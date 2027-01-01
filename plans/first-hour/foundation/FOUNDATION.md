@@ -43,6 +43,20 @@ A committed source change can also miss Play or rely on developer instrumentatio
 - [ ] **E. Finish the short game and want another run.** Complete both routes below. The player can tell what happened, what changed and what to do next by looking and listening. PLAY-VIEW, PLAY-HOVER, PLAY-INSTRUMENTS, PLAY-SWARM, PLAY-WORK, PLAY-SHELL and the FX jobs.
 - [ ] **F. Release and maintain it safely.** Reproduce one release with the intended changes, run it without development hooks, verify recovery and compare ordinary play with the selected release. Repeated transitions must release prior listeners, workers, audio and graphics resources. No new runtime bypasses or feature switches. Migrate existing definitions through every caller. A rollback must restore a compatible complete pair. GATE, STRUCT, LIFE and CONTENT.
 
+### Coverage across the game
+
+Read the plan, the implementation and the last observation together. A result can justify cutting an idea as easily as adding one. Record the specific gap in the existing assignment or area brief. Count a route as observed only through its last verified action.
+
+| Player question | Follow it through | Frequent blind spot |
+|---|---|---|
+| Can I start and get back in? | Packaged, browser and desktop entry, display size, storage, load recovery, controller adoption, remaps and focus | A held confirm and a fresh press on the first sample need different handling. |
+| Did I do that? | Mouse, keys, pad and touch through worker input, Blood, collision, feedback and credit | A pointer, the visible hull and the body that took damage can represent three instants. |
+| Can I improvise? | Towing, boosts, power combinations, release, wrecks, environmental hazards and enemy movement | A destroyed object may still be the pilot's weapon. Check both sides of the identity change. |
+| Why did I lose? | Silhouette, shot origin, approach time, damage cue, caption, accessibility settings and recap | A visually nearby missile can be going away. A long fight can be a blocked shot repeated fifty times. |
+| Will my next run change? | Gun and card offers, stacking, run reset, retry time, permanent pay and practice isolation | Watch the next projectile or payment. A description alone cannot show that a build works. |
+| Can I go somewhere else? | Chase and overhead, chart, mission, claim, salvage, shipyard, travel, narrative state and persistence | Check the cargo, money, equipment and control after returning. A dock event alone proves very little. |
+| Does it keep up? | Cold entry, first cast, crowded contact, long run, save, device loss and recovery | Compare elapsed game time, frame spacing and input response on the same move. Include the slower supported device. |
+
 ### Product routes for the director
 
 | Where | What to play and observe |

@@ -56,6 +56,17 @@ The [first-fight sheet](plans/first-hour/briefs/dir.hit-game.md#the-short-list) 
 <a id="directors-order--21-december-2026"></a>
 ### What to build next
 
+**Follow one decision through its consequences.** Can a newcomer see a chance, try it, understand the result and get another attempt quickly? The strongest evidence so far is a physical handoff. A Raider dies and stays a weapon. A boss fires and gives the pilot a shell. Its jaw survives into the next room. The [fight records](plans/first-hour/briefs/dir.hit-game.md#two-harder-fights) also show where the action stalls.
+
+| Current cut | What would earn the work |
+|---|---|
+| Get in and act | Use the same device from the title through movement, aiming, upgrades, death and retry. A fresh press reaches its destination once. A held confirm never buys, launches or retries twice. |
+| Keep the fight moving | Compare a flank, Shove and a missed throw around real steel. Count time with neither side able to act, shots lost to the same obstacle and hull at the next useful decision. Preserve the player's chosen line of fire. |
+| Make danger readable | Compare the nearest threat with the first one due to arrive. Give warning only while a response can change the outcome. Check muted play and captions too. |
+| Make the result worth keeping | Carry one wreck, one upgrade and one payment across the boundary that can lose it. Try the next wave, retry, dock, save and Continue as applicable. |
+
+The [coverage table](plans/first-hour/foundation/FOUNDATION.md#coverage-across-the-game) connects the rest of the game to those questions. Use the existing jobs for ownership. Hold extra intake rules, automatic attraction and endless replacement enemies until the ordinary return actually needs them. The new-player comparison can use the current Maw. A ship description can use its existing hull data without waiting for a new pricing system.
+
 Start with the first swing. Fix a failed launch, lost input, broken save or blocked return wherever it occurs. Keep Adventure opening and loading while Swarm gets the first play decision. Independent engine work that helps either route can proceed alongside it.
 
 | Order | What the player gets | The decision that matters |

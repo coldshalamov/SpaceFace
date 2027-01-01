@@ -200,7 +200,7 @@ stays, for good, on that profile. No tool ever costs a card.
 
 | Round | Slot | One line, once |
 |---|---|---|
-| 1 | Rope | "{key} — rope the crate." Then "Swing it into them." Then, the first time three are aboard: "{key} lets go." Three more wait for whoever gets stuck: nothing hit after five seconds, "Turn hard. It whips round."; the first one is gone, "{key} — rope a wreck. Go again."; it bounced off something big, "{key} lets go. Hits harder." |
+| 1 | Tether | Keep the binding in the control strip. A hover marks the object. The line shows a catch and the released load shows where the turn sent it. Skip repeating instructions on ordinary targets. |
 | 2 | Telekinesis | "Hold {key} — box them." |
 | 3 | Shove | "{key} — send them back." Darts are coming at you |
 | 4 | Pull | "{key} — bunch them." A crowd round a Bruiser |

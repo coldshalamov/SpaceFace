@@ -7,6 +7,12 @@ A good job here has one settled answer, a short write set and a direct check. Fo
 
 Use the `inference` board field on the actual job. The legacy Ember filter can return harder work. If no pick is ready, use `--explain` or take another available specialist. Keep the historical lists below for context. Retired rotations, status columns and quotas have no role in assignment.
 
+### How to use a quiet board
+
+An empty preview means no eligible unclaimed edit is ready. Check a live question from the [coverage table](../../plans/first-hour/foundation/FOUNDATION.md#coverage-across-the-game). A reader can trace a displayed hint to the binding it actually invokes, compare reward rows with the save owner, or find every test that names a changed instruction. Hand back the exact caller, a counterexample and the smallest check. Leave a design choice with its owner until the intended behavior is clear.
+
+For an edit, include the displayed line, its data source and the assertions that consume it. For example, returning a shell in round five touches the course, the cast question and the rule that decides whether a second lesson hides it. A course-only check missed that last consumer. Verify the job against the live picker before counting it as open. The historical rows below include completed work.
+
 ## SEED SHIFT • 12 December 2026
 
 Preserve localisation, accessibility and the live data source. The status column is historical.
