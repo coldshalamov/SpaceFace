@@ -24,7 +24,10 @@ export function followDrawer(camera, site) {
         const turn=now-(h.cast??now);
         const bank=h.cast && !h.release ? 12*Math.sin(turn*3) : 0;
         camera.position.set(pos.x+bank,8+f*33+wide*50,pos.z+24+wide*35);
-        camera.lookAt(pos.x+4*(1-wide),0,pos.z-12*(1-wide));
+        const inspect=T.MathUtils.smoothstep(now-(h.arrival??now),4.5,8.6);
+        camera.position.y=T.MathUtils.lerp(camera.position.y,12,inspect);
+        camera.position.z=T.MathUtils.lerp(camera.position.z,h.z+56,inspect);
+        camera.lookAt(pos.x+4*(1-wide),-13*inspect,pos.z-12*(1-wide)+41*inspect);
       } else if(b.parted) {
         // The painted gap sits just below the sun at (.758,.28) on the glass.
         const lift=T.MathUtils.smoothstep((b.end??now)-b.parted,.08,.84);

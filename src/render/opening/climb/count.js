@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tally } from './stand.js';
 import { at,mesh } from '../well/kit.js';
 
 export function countView(root,kit,parts) {
@@ -29,12 +30,14 @@ export function countView(root,kit,parts) {
     .rotateZ(-arc/2),kit.white,12));
   sectors.frustumCulled=shut.frustumCulled=false;
   const pose=new T.Object3D();
+  const stand=tally(wheel,kit);
   const barge=at(place,new T.Group());
   for(const part of [parts.bow,parts.stern]) at(barge,part.clone());
   barge.scale.setScalar(.72);
   return Object.assign((s,now)=>{
     place.visible=!!s;
     if(!s) return;
+    stand(s,now);
     place.position.set(s.x,0,s.z);
     barge.visible=s.load===180 && s.count.closed<12;
     const flash=s.travel>=2 && s.travel<2.1;
