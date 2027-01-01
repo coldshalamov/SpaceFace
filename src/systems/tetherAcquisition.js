@@ -6,7 +6,7 @@ import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
 import {
-  aimAffinity, createAimField, createMasslineRankScratch, MASSIVE_ANCHOR_MIN_MASS,
+  aimAffinity, createAimField, createMasslineRankScratch, belowAnchorMass,
   rankMasslineIntent,
 } from '../combat/masslineTargetScoring.js';
 import { effectiveTetherMaxLength, latchReachAllowance, withinLatchReach } from '../combat/attachments.js';
@@ -410,8 +410,7 @@ function rankNearestInReach(host, player, eligible, denialById, intent, maxLengt
   const byId = host._byId;
   const throwable = (record) => {
     const entity = byId && byId.get(record.id);
-    const mass = bodyMassT(entity);
-    return entity && entity.type !== 'station' && !(mass > MASSIVE_ANCHOR_MIN_MASS) ? 0 : 1;
+    return entity && entity.type !== 'station' && belowAnchorMass(entity) ? 0 : 1;
   };
   const surface = (record) => {
     const entity = byId && byId.get(record.id);

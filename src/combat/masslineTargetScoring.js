@@ -267,6 +267,11 @@ export function gateMasslineTarget(player, target, opts = {}) {
   return { gate: null, dx, dz, distance };
 }
 
+export function belowAnchorMass(entity) {
+  const mass = Number(entity.mass);
+  return Number.isFinite(mass) && mass > 0 && mass < MASSIVE_ANCHOR_MIN_MASS;
+}
+
 /** A rock, station or flagged body heavy enough to swing around. */
 export function isMassiveAnchor(target) {
   if (!target) return false;

@@ -2,7 +2,7 @@
 // about what leaves the line. No subscription, reward or impulse here.
 import { finite } from '../core/math.js';
 import { THROW_CREDIT_MIN_SPEED_WU } from './impulseKernel.js';
-import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
+import { belowAnchorMass } from './masslineTargetScoring.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 
 const THROW_ARM_COMBAT_ARCHETYPES = new Set([
@@ -55,9 +55,4 @@ function isFlingableBody(state, target) {
 export function isThrowableRock(entity) {
   if (!entity || (entity.type !== 'asteroid' && entity.type !== 'wreck')) return false;
   return belowAnchorMass(entity);
-}
-
-function belowAnchorMass(entity) {
-  const mass = Number(entity.mass);
-  return Number.isFinite(mass) && mass > 0 && mass < MASSIVE_ANCHOR_MIN_MASS;
 }
