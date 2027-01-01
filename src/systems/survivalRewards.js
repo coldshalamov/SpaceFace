@@ -1,6 +1,7 @@
 // Swarm pays each earned kill in one transaction. Older scored rooms and saved pickups
 // still settle their historical entitlements through the same run wallet.
 import { killRewardOrigin } from '../combat/killPayout.js';
+import { HAUL } from '../data/haul.js';
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { haulKillTag, returnedDartBlast } from '../combat/killCausality.js';
 import { claimLightKills, isRunCombatant } from '../combat/rewardEligibility.js';
@@ -172,6 +173,7 @@ export const survivalRewards = {
       },
       'swarm:bonusChip': p => this._onBonusChip(p),
       'swarm:chipStolen': p => this._onChipStolen(p),
+      'haul:paid': p => this._onHaulPaid(p),
       'survivalArena:plateTheft': p => this._onPlateTheft(p),
     };
     for (const [event, fn] of Object.entries(handlers)) if (this.bus?.on) this._unsubs.push(this.bus.on(event, fn));
@@ -450,6 +452,16 @@ export const survivalRewards = {
     this._emit('run:awardRequested', {
       credits, reason: payload.reason || 'swarm:recovered', wave: run.wave,
       killReward: killRewardOrigin(this._entity(payload.victimId), payload.pos, 1, 2),
+    });
+  },
+  /** A thrown haul hit: the square of the dead ships aboard, so that six pay four times what three do. */
+  _onHaulPaid({ count, x, z }) {
+    const run = liveRun(this.state);
+    if (!run || !isSwarmRuleset(run.ruleset)) return;
+    const square = count * count;
+    this._emit('run:awardRequested', {
+      credits: Math.round(HAUL.payPerSquare * square * this._creditScale(run)), score: HAUL.scorePerSquare * square,
+      reason: 'swarm:haul', wave: run.wave, killReward: killRewardOrigin(null, { x, z }, count, Math.min(count, 4)),
     });
   },
   /**

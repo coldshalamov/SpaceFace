@@ -202,6 +202,8 @@ export const haul = {
     // Ships a wall or a machine took, breaking up a moment later.
     this._lost = [];
     this._spray = null;
+    // Every dead ship that has paid for a throw in this run, as id:generation.
+    this._paid = new Set();
     this._knock = null;
     this._knockedAt = this._pressedAt = -Infinity;
     this._rebound = null;
@@ -327,6 +329,16 @@ export const haul = {
     const { state } = this, victim = state.entities.get(p.id);
     if (state.tick > spray.until || !victim) return;
     this.bus.emit('haul:landed', { ...spray.told, x: victim.pos.x, z: victim.pos.z, struck: 1 });
+    this._pay(spray.keys, victim.pos.x, victim.pos.z);
+  },
+
+  /** A throw hit somebody. Says how many of its dead ships had not paid before; survivalRewards sets the price. */
+  _pay(keys, x, z) {
+    if (!isSwarmRun(this.state.run)) return;
+    const fresh = keys.filter(key => !this._paid.has(key));
+    if (fresh.length < HAUL.payFrom) return; // too few stay unpaid, and can be part of a bigger throw
+    for (const key of fresh) this._paid.add(key);
+    this.bus.emit('haul:paid', { count: fresh.length, x, z });
   },
 
   _remember(cause, x, z, met = null) {
@@ -803,9 +815,11 @@ export const haul = {
     const gravity = gravityCore(core);
     const aims = steel || gravity ? null : this._aimBurst(state, flying, enemies(state), 0).aims;
     let count = 0;
+    const keys = [];
     for (const ship of ships) {
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
+      keys.push(`${ship.id}:${ship.gen}`);
       const aim = aims?.get(ship);
       if (aim) {
         wreck.vel.x = vx + aim.x * HAUL.burstAimPush;
@@ -836,8 +850,9 @@ export const haul = {
       word: isSwarmRun(state.run) ? haulWordFor(count) : '', onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
     };
     this._spray = told.struck > 0 || count === 0 ? null
-      : { told, until: state.tick + HAUL.landTicks, ships: new Map(ships.map(ship => [ship.id, ship.gen])) };
+      : { told, keys, until: state.tick + HAUL.landTicks, ships: new Map(ships.map(ship => [ship.id, ship.gen])) };
     this.bus.emit('haul:burst', told);
+    if (told.struck > 0) this._pay(keys, x, z);
   },
 
   /**

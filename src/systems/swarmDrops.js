@@ -18,7 +18,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
-import { liveSwarmRun } from '../core/runState.js';
+import { liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
 import { bindSwarmDropOwner, isSwarmBreakPhase, swarmHeavyHandsActive } from './runModifierReads.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
@@ -299,7 +299,7 @@ export const swarmDrops = {
     for (let i = 0; i < earned; i++) {
       // Match the former seed and ordinal without ejecting or waiting for a pickup.
       const index = this._dropIndex++;
-      const rng = mulberry32((((run.seed >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
+      const rng = mulberry32((((swarmLuckSeed(run) >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
       this._applyDrop(selectSwarmDrop(rng), player, null, run, pos);
     }
   },
@@ -366,7 +366,7 @@ export const swarmDrops = {
     // The deal lands soft — the goods scatter a few WU off the named spot so the
     // ring the twist authored reads as scattered merchandise, not a queue.
     const index = this._dropIndex;
-    const rng = mulberry32((((run.seed >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
+    const rng = mulberry32((((swarmLuckSeed(run) >>> 0) ^ Math.imul(index + 1, 0x9e3779b9) ^ 0x5d0b5) >>> 0) || 1);
     const angle = rng() * Math.PI * 2;
     const eject = 6 + rng() * 6;
     this._spawnDrop(run, dropDef, pos, {
@@ -592,7 +592,7 @@ export const swarmDrops = {
   // through the same event, so runSession.award stays the one writer of the purse.
   _onAwardRequested(payload) {
     // Direct kills were already priced by killScrap before runSession's commit.
-    if (!this.isDoubleScrapActive() || !payload || payload.killReward) return;
+    if (!this.isDoubleScrapActive() || !payload || (payload.killReward && payload.reason !== 'swarm:haul')) return;
     const credits = Number(payload.credits);
     if (!Number.isFinite(credits) || credits <= 0) return;
     const reason = payload.reason;

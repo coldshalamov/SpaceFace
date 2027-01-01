@@ -889,7 +889,7 @@ test('the seat rules', () => {
 
 // The hall's gatehouse wall lies straight across the haul's way, 100 WU past the pilot.
 const BY_THE_WALL = { walls: true, from: { x: -530, z: -190 } };
-const PACK = { 3: [[157, -60], [183, -60], [170, -34]], 5: [[157, -60], [183, -60], [157, -34], [183, -34], [170, -8]] };
+const PACK = { 2: [[157, -60], [183, -60]], 3: [[157, -60], [183, -60], [170, -34]], 5: [[157, -60], [183, -60], [157, -34], [183, -34], [170, -8]] };
 
 /** A swing through `count` Wasps that stand in the crate's way: each one breaks on it and climbs on. */
 async function load(t, count, { wave = 1, ...where } = {}, more = () => ({})) {
@@ -1518,6 +1518,56 @@ test('three let go break a Reaver that the same three on the Rope do not', async
     assert.equal(h.state.haulFlying.ships.length, 3);
     assert.ok(speed(h.core) > 0.8 * hit.closing, 'and it flies on');
   }
+});
+
+test('a throw that hits pays the square of the dead ships aboard, each ship once in a run', async t => {
+  // The crate and its dead ships, let go into a live Reaver.
+  const thrown = async count => {
+    const h = await load(t, count, {}, ({ enemy }) => ({ reaver: enemy('reaver_pirate', 170, 90) }));
+    h.paid = [];
+    h.bus.on('run:awardRequested', p => { if (p.reason === 'swarm:haul') h.paid.push([p.credits, p.score, p.wave]); });
+    letGo(h, 0, 150);
+    burst(h);
+    h.run(HAUL.landTicks + 2);
+    return h;
+  };
+  assert.deepEqual((await thrown(2)).paid, [], 'two are not worth a prize');
+  assert.deepEqual((await thrown(5)).paid, [[75, 750, 1]]);
+  const h = await thrown(3);
+  assert.deepEqual(h.paid, [[27, 270, 1]], 'and it is told once, however many it hits');
+  // The same three again pay nothing. With two new ones only the two count, which is too few.
+  const { _spray: spray } = h.haul, keys = [...h.haul._paid];
+  assert.equal(keys.length, 3);
+  h.haul._pay(keys, 0, 0);
+  h.haul._pay([...keys, '9001:1', '9002:1'], 0, 0);
+  assert.equal(h.paid.length, 1);
+  h.haul._pay([...keys, '9001:1', '9002:1', '9003:1'], 0, 0);
+  assert.deepEqual(h.paid[1], [27, 270, 1], 'two that were too few are still good for a bigger throw');
+  assert.equal(spray, null);
+});
+
+test('a throw that hits nobody pays nothing, and neither does a Rope that breaks', async t => {
+  const h = await load(t, 3, BY_THE_WALL), paid = [];
+  h.bus.on('haul:paid', p => paid.push(p));
+  letGo(h, 0, 200);
+  burst(h);
+  h.run(HAUL.landTicks + 2);
+  assert.deepEqual(paid, [], 'on a wall');
+  // A ship of that burst that breaks somebody in time makes it a hit after all.
+  const late = await load(t, 3, { ...BY_THE_WALL });
+  late.bus.on('haul:paid', p => paid.push(p.count));
+  letGo(late, 0, 200);
+  burst(late);
+  const ship = [...late.haul._spray.ships][0];
+  late.bus.emit('entity:killed', { id: late.pilot.id, targetHostileToPlayer: true, impactorId: ship[0], impactorGeneration: ship[1] });
+  assert.deepEqual(paid, [3]);
+  const cut = await load(t, 3, {}, ({ enemy }) => ({ reaver: enemy('reaver_pirate', 170, 90) }));
+  cut.bus.on('haul:paid', p => paid.push(p));
+  drive(cut, 0, 150);
+  cut.step();
+  cut.snap();
+  cut.run(90);
+  assert.deepEqual(paid, [3]);
 });
 
 test('three let go into a wall at 200 burst on it once, and carry on into it', async t => {

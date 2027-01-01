@@ -26,7 +26,7 @@ export const SWARM_DROP_CANNON = Object.freeze({
   weaponId: 'wpn_autocannon_s', intervalS: 0.5, range: 450, damage: 8,
 });
 /** Earnings reasons Double Scrap doubles (run:awardRequested.reason). Refunds, sell-backs and pacts are not earnings. */
-export const SWARM_DROP_EARNING_REASON = /^(chip_scooped|sweep:|brood$|style_stipend$|swarm:millOre$)/;
+export const SWARM_DROP_EARNING_REASON = /^(chip_scooped|sweep:|brood$|style_stipend$|swarm:millOre$|swarm:haul$)/;
 
 /**
  * Kill bonuses show name + effect on a two-line receipt. Floor pickups use the quip.

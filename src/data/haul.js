@@ -97,6 +97,11 @@ export const HAUL = Object.freeze({
   burstAimS: 0.9,
   // A ship of a burst that breaks an enemy within this many ticks makes it a throw that hit.
   landTicks: 75,
+  // In Swarm a throw that hit pays this much Scrap and score times the square of the dead ships aboard that
+  // have not paid before in this run. Fewer than payFrom pay nothing: one more lap is worth it.
+  payFrom: 3,
+  payPerSquare: 3,
+  scorePerSquare: 30,
   // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
   beatFrom: 3,
 
