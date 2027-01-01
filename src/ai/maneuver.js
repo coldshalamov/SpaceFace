@@ -464,6 +464,9 @@ export class ManeuverPlanner {
       if (disruption.phase === 'regroup') cap = Math.min(cap, this.config.patrolSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1));
       desired = commitPoint(selfPose, intent.formationSlot, cap, intent.formationVelocity);
       desired = separateDesiredFromFriends(desired, selfPose, contactSource.friends, 72);
+      if (choreo.phase === 'reform' || choreo.phase === 'recover') {
+        desired = giveWayToFriends(desired, selfPose, contactSource.friends);
+      }
     } else if (dartLessonPoint) {
       const speed = intent.committedRun === true ? this.config.escapeSpeed : this.config.interceptSpeed;
       desired = commitPoint(selfPose, dartLessonPoint, speed * hullScale.speed * 0.5, ZERO_VEL, true);
@@ -1957,6 +1960,47 @@ function coastHold(self) {
     desiredPos: self.pos,
     desiredVel: self.vel || ZERO_VEL,
     control: 'track',
+  };
+}
+
+// Two wingmen far from their slots can be sent down lines that cross, and the spacing below only keeps
+// a slot clear, never the way to it. Inside GIVE_WAY_HULLS pairs of hulls, a pilot gives up the part of
+// the trip that closes on a wingman: a little at the edge, all of it just before they would touch.
+const GIVE_WAY_HULLS = 2.5;
+const GIVE_WAY_FULL_HULLS = 1.1;
+
+function giveWayToFriends(desired, self, friends) {
+  let legX = desired.desiredPos.x - self.pos.x;
+  let legZ = desired.desiredPos.z - self.pos.z;
+  let velX = desired.desiredVel.x;
+  let velZ = desired.desiredVel.z;
+  let gaveWay = false;
+  for (const friend of friends) {
+    const dx = friend.pos.x - self.pos.x;
+    const dz = friend.pos.z - self.pos.z;
+    const hulls = bodyRadius(self) + bodyRadius(friend);
+    const distance = Math.hypot(dx, dz);
+    if (distance >= hulls * GIVE_WAY_HULLS || distance < 1e-6) continue;
+    const ux = dx / distance;
+    const uz = dz / distance;
+    const share = saturate((GIVE_WAY_HULLS - distance / hulls) / (GIVE_WAY_HULLS - GIVE_WAY_FULL_HULLS));
+    const toward = Math.max(0, legX * ux + legZ * uz) * share;
+    legX -= ux * toward;
+    legZ -= uz * toward;
+    const friendVel = friend.vel || ZERO_VEL;
+    const closing = Math.max(0, (velX - friendVel.x) * ux + (velZ - friendVel.z) * uz) * share;
+    velX -= ux * closing;
+    velZ -= uz * closing;
+    gaveWay ||= toward > 0 || closing > 0;
+  }
+  if (!gaveWay) return desired;
+  return {
+    ...desired,
+    x: legX,
+    z: legZ,
+    arrivalDistance: Math.hypot(legX, legZ),
+    desiredPos: { x: self.pos.x + legX, z: self.pos.z + legZ },
+    desiredVel: { x: velX, z: velZ },
   };
 }
 

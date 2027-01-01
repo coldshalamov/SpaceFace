@@ -90,13 +90,6 @@
       "the New Game owner marks the loadout wrapper without a relational label selector"
     ]
   },
-  "test/r2-d213b-motion-lab.test.mjs": {
-    "owner": "flight and Rope",
-    "reason": "The intact wing regroups first, as it should (0.42 s against 4.77 s), but two wingmates touch twice on the way in (ticks 494 and 589) and the test allows no contact. It began with 579d9e3197 (22 October), which stops a pilot reversing sharply twice in 2.5 s, so a wingman that overshoots its slot cannot turn back. Exempting formation flight from that rule made it worse (8 touches), so it needs a spacing fix, not a switch.",
-    "tests": [
-      "D213 B: the intact wing regroups before its thrown member (M8 formation recovery)"
-    ]
-  },
   "test/sable-demo.test.mjs": {
     "owner": "world and jobs",
     "reason": "The test waited for \"WU/s\"; the screen says m/s since df01ea648d. Corrected, but on GitHub the trial still shows no speed within 20 s, though the same trial takes a second or two in Node. The screen hid its own error; it now logs it and the test prints it, so the next run names the cause.",
