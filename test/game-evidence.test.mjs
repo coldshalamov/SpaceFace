@@ -207,7 +207,7 @@ test('the wreck holds are drawn by their own bench page', async () => {
 test('one picture question selects only its two sizes, missing images make a partial capture visible', async t => {
   const out = temporary(t);
   const result = await collect({ lane: 'screens', out, sha, env, execute(args, lane, key) {
-    if (key === 'hall' || key === 'holds') return { status: 1 };
+    if (key === 'hall' || key === 'holds' || key === 'creature') return { status: 1 };
     const dir = args.find(arg => arg.startsWith('--out=')).slice(6);
     const shots = args.find(arg => arg.startsWith('--shot=')).slice(7).split(',');
     const cells = [];

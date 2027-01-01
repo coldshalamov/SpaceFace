@@ -176,11 +176,13 @@ async function main() {
       syncedBodyMs:(performance.now()-start)/40,
       gpuMs:timer && !gl.getParameter(timer.GPU_DISJOINT_EXT) ? gpu.sort((a,b)=>a-b)[gpu.length>>1] : null};
   }
-  const clip = params.get('view')==='clip';
+  const clip = params.get('view')==='clip', png = params.has('png');
   bench.order = ['oil','porcelain','deep','drawer','moths','flood','fed','scrap','friend','strip'];
+  const asked = params.get('view')?.split(',').filter(v=>bench.order.includes(v));
+  if (asked?.length) bench.order = asked;
   if (clip) bench.order.push(...Array.from({length:45},(_,i)=>i));
   bench.shoot = async name => {
-    const shot = (file,c=canvas) => ({file:file+'.jpg',url:c.toDataURL('image/jpeg',.96)});
+    const shot = (file,c=canvas) => ({file:file+(png?'.png':'.jpg'),url:c.toDataURL(png?'image/png':'image/jpeg',.96)});
     if (typeof name === 'number') return Array.from({length:10},(_,j)=>{
       const i = name*10+j;
       sequence(i/30);
@@ -200,7 +202,8 @@ async function main() {
     return [shot(name)];
   };
   if (scripted) {
-    await measure();
+    // Timing a software renderer says nothing about a real one.
+    if (!png) await measure();
     bench.programs = renderer.info.programs.length;
     bench.ready = true;
     return;

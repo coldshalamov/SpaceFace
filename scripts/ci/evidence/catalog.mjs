@@ -71,6 +71,9 @@ const hallViews = ['hall-start', 'gate-lamp', 'fuel-live', 'fuel-open', 'cab-red
 // Each of the seven wreck holds from above and in Chase below the deck (tools/hold-bench.js).
 const holdViews = ['lockjaw-quarry', 'ward-nine', 'bonded-rows', 'shadow-orrery', 'signal-house', 'dead-letter', 'blowhole'];
 
+// The creature's looks, its first moths, its flood, and what is left of it.
+const thingViews = ['porcelain', 'oil', 'deep', 'drawer', 'moths', 'flood', 'fed', 'scrap', 'friend', 'strip'];
+
 export const screens = [
   { id: 'menus', question: 'Title, new pilot, settings and pause', shots: ['title', 'new-game', 'settings', 'pause'] },
   { id: 'swarm-ui', question: 'Swarm door, crowded HUD, hit, draft, tally and results',
@@ -84,6 +87,9 @@ export const screens = [
   // Short enough that the hall below still gets its whole window.
   { id: 'holds', question: 'Seven wreck holds from above and from inside: do the walls read as a hull, and is the way through clear?',
     page: 'hold-bench', views: holdViews, minutes: 6, shots: holdViews.flatMap(view => [view, view + '-dive']) },
+  // The creature of the opening, drawn by tools/thing-bench.js in a staged room.
+  { id: 'creature', question: 'Is the creature one body with weight, does it hold on to things, and does your own light stay the brightest thing?',
+    page: 'thing-bench', views: thingViews, minutes: 4, shots: thingViews },
   // Last, and only into spare time, so that it cannot cost the screens above their pictures.
   { id: 'hall', question: 'Staged Foundry hall: fuel wall, white deck, train, crane cab, shutter, dead door, pads, Gravity Core, and a salvage cutter beside a lane signal',
     views: hallViews, minutes: 11, shots: hallViews.flatMap(view => [view, view + '-near']) },
