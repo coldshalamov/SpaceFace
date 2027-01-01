@@ -20,6 +20,8 @@ import {
   coverRocksOf,
   isSwarmCoverLive,
   SWARM_COVER_WINDOW_TICKS,
+  SWARM_COVER_MIN_RANGE_WU,
+  SWARM_COVER_MAX_RANGE_WU,
 } from '../src/systems/swarmCoverSeek.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { swarmElites } from '../src/systems/swarmElites.js';
@@ -176,4 +178,79 @@ test('the range band gates the seek: brawlers and far closers never hold', t => 
   elites._coverPass(state, state.run);
   assert.equal(close.data.swarmCover, undefined, 'inside the band it brawls');
   assert.equal(far.data.swarmCover, undefined, 'outside the band it closes');
+});
+
+test('leaving the duel band drops a stamped hold even while the rock still covers', t => {
+  const sim = createSimulation({ seed: 1, systems: [flightV3, swarmElites] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 }),
+    phase: 'active', wave: 5, arenaId: LAGRANGE_ARENA_ID };
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 10, mass: 20, collides: true,
+    data: { intent: { throttle: 0, strafe: 0, turn: 0, assistMode: 'newtonian' } } });
+  state.playerId = player.id;
+  const elite = sim.spawn({ type: 'ship', team: 1, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 10, mass: 20, thrust: 42, collides: true,
+    physicsBody: { schemaVersion: 1, dynamic: true, radius: 10, mass: 20, inertiaY: 90, revision: 1 },
+    data: { runCohort: 'survival', runRole: 'elite', runWave: 5, swarmAffix: 'cover',
+      intent: { throttle: 1, strafe: 0, turn: 0, assistMode: 'newtonian' } } });
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 40, mass: 36000, collides: true });
+  const elites = sim.registry.get('swarmElites');
+  const flight = sim.registry.get('flight');
+  elites._coverSeekers.add(elite);
+
+  const force = () => {
+    flight._stepCraft(elite, { throttle: 1, strafe: 0, turn: 0.5, assistMode: 'newtonian' },
+      SIM_DT, state, false);
+    return consumePhysicsCommand(elite)?.control;
+  };
+  const sweep = () => {
+    elites._coverScanIn = 0;
+    elites._coverPass(state, state.run);
+  };
+  // Keep the rock centred on the elite-player line (t = 0.5, perpendicular 0) at every
+  // distance below, so only the band — never the geometry — can drop or keep the hold.
+  const place = (playerX) => {
+    player.pos.x = playerX;
+    rock.pos.x = (elite.pos.x + playerX) / 2;
+    assert.equal(rockCoversLine(elite, player, rock, 10), true,
+      `rock still covers at ${Math.abs(elite.pos.x - playerX)} WU`);
+  };
+
+  const forceMag = () => {
+    const f = force().force;
+    return Math.hypot(f.x, f.z);
+  };
+
+  sweep();
+  assert.ok(elite.data.swarmCover, 'stamped at 400 WU');
+  assert.equal(forceMag(), 0, 'held: drive cut');
+
+  place(elite.pos.x - SWARM_COVER_MIN_RANGE_WU);
+  sweep();
+  assert.ok(elite.data.swarmCover, 'the near band edge is still duel range');
+
+  place(elite.pos.x - 120);
+  sweep();
+  assert.equal(elite.data.swarmCover, undefined, 'closing inside the band drops the hold');
+  assert.equal(elite.data.swarmCoverBreakUntil, undefined, 'a distance drop is not a hit flush');
+  assert.ok(forceMag() > 0, 'flushed by range, the elite brawls');
+
+  place(0);
+  sweep();
+  assert.ok(elite.data.swarmCover, 'back at 400 WU the line re-covers');
+
+  place(elite.pos.x - SWARM_COVER_MAX_RANGE_WU);
+  sweep();
+  assert.ok(elite.data.swarmCover, 'the far band edge is still duel range');
+
+  place(elite.pos.x - 900);
+  sweep();
+  assert.equal(elite.data.swarmCover, undefined, 'retreating past the band drops the hold');
+  assert.equal(elite.data.swarmCoverBreakUntil, undefined, 'a distance drop is not a hit flush');
+  assert.ok(forceMag() > 0, 'past the band, the elite closes');
 });

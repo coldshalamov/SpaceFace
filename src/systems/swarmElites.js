@@ -169,6 +169,13 @@ function auraCollectEntity(e) {
   auraAllies.push(e);
 }
 
+function inCoverRange(e, player) {
+  const dx = e.pos.x - player.pos.x;
+  const dz = e.pos.z - player.pos.z;
+  const distance2 = dx * dx + dz * dz;
+  return distance2 >= SWARM_COVER_MIN_RANGE_WU ** 2 && distance2 <= SWARM_COVER_MAX_RANGE_WU ** 2;
+}
+
 export const swarmElites = {
   name: 'swarmElites',
   id: 'swarmElites',
@@ -340,11 +347,10 @@ export const swarmElites = {
       const cover = data.swarmCover;
       if (cover) {
         if (cover.life !== life || tick >= cover.until) { delete data.swarmCover; continue; }
-        // Between scans the pass only lapses; on a sweep tick the recorded stone is
-        // revalidated — a flank moves the line, and the hold must answer it.
+        // Closing to brawl or pulling out of range flushes a hold just like a flank.
         if (!rocks || !e.pos) continue;
         const rockBody = entities.get(cover.rockId);
-        if (!rockBody || rockBody.alive === false || !rockBody.pos
+        if (!inCoverRange(e, player) || !rockBody || rockBody.alive === false || !rockBody.pos
           || !rockCoversLine(e, player, rockBody, SWARM_COVER_HOLD_RADIUS)) {
           delete data.swarmCover;
         }
@@ -354,10 +360,7 @@ export const swarmElites = {
       if (!rocks) continue;
       if (data.swarmCoverBreakUntil != null && tick < data.swarmCoverBreakUntil) continue;
       if (!e.pos) continue;
-      const dx = e.pos.x - player.pos.x;
-      const dz = e.pos.z - player.pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < SWARM_COVER_MIN_RANGE_WU || dist > SWARM_COVER_MAX_RANGE_WU) continue;
+      if (!inCoverRange(e, player)) continue;
       const found = findCoverRock(e, player, rocks, SWARM_COVER_HOLD_RADIUS);
       if (found) {
         data.swarmCover = { life, rockId: found.rockId, until: tick + SWARM_COVER_WINDOW_TICKS };
