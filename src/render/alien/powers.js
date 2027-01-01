@@ -209,8 +209,14 @@ export function createPowers(rings, wants, crew) {
       lift(swarm?.lift,F);
       // Everybody gets a rim before a big ring takes its second helping.
       let spare = FLIGHT_GROUPS - wants.reduce((a,b) => a+b,0);
-      for (let n = 33; spare < 0 && n >= 0; n--) {
+      for (let n = 40; spare < 0 && n > 0; n--) {
         for (let i = first; i < wants.length && spare < 0; i++) if (wants[i] > n) { wants[i]--; spare++; }
+      }
+      // In overlapping crowds, let go of threads before losing the hulls.
+      for (const threads of [true,false]) {
+        for (let i=first; spare<0 && i<wants.length; i++) {
+          if (wants[i] && (rings[i].mode===4)===threads) { wants[i]--; spare++; }
+        }
       }
       return { press, spare };
     },

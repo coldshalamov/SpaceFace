@@ -41,7 +41,10 @@ test('Shove crosses each hull on the pressure tick and stops at the field edge',
   const before = bell.wants.slice(0,2);
   v.impacts.set(8,{id:8,x:5+.5*v.reach,z:6,r:9,at:null,side:Math.PI});
   assert.equal(at(.2*p.punchS).length,1);
-  assert.equal(at(.5*p.punchS).length,2);
+  const impact = at(.5*p.punchS);
+  assert.equal(impact.length,2);
+  assert.equal(impact[0].profile[0],255);
+  assert.equal(impact[0].profile[64],0);
   v.impacts.clear();
   for (const fraction of [.2,.5,.93]) {
     const d = fraction*v.reach, age = fraction*p.punchS;
@@ -125,4 +128,42 @@ test('Thirty Pull threads tighten, Plow keeps its width and only thrown rings fo
   for(let i=0;i<40;i++) draw();
   const data = grain.material.uniforms.book.value.image.data;
   for(let i=0;i<FLIGHT_GROUPS;i++) assert.ok(data[i*28+20]<8 && data[i*28+21]<8);
+});
+
+test('A full crowd shares the same three meshes and the ready beat repairs the rim', t => {
+  const {draw,bell,f,grain} = scene(t);
+  const meshes = bell.mesh.children.filter(m=>m.isMesh);
+  assert.equal(meshes.length,3);
+  assert.equal(meshes[0].material.forceSinglePass,true);
+  const program = grain.material;
+  const v = createHaul(true), g = createGrip();
+  v.begin({gx:0,gz:0,reach:190});
+  g.aim();
+  g.seat(0,20,-45,60,45);
+  for (let i=0;i<40;i++) {
+    v.take({id:i,gx:38+i,gz:0,mass:16,r:5});
+    v.x[i]=38+i;
+    if (i<8) g.hold(i,1,38+i,0,0,5,false,100);
+  }
+  g.sealed(1);
+  const centre = {x:0,y:0,z:0}, c = {...centre,id:12,on:true,reach:130,age:1,boom:-1,gone:-1,armed:true,r:4};
+  const {radius,halfAngleRad} = FIELD_DEFS.cone;
+  const works = {
+    jaws:{on:true,shut:-1,fold:-1,age:1,reach:radius,half:halfAngleRad,full:.5,dx:1,dz:0,ax:10,az:0},
+    hands:[],charges:[c],pins:[{on:true,age:1,land:.1,cut:-1,end:4,at:centre,fix:centre,from:centre,r:10,fight:.3}],
+  };
+  const swarm = {hauls:[v],lift:g,volleys:[{on:true,centre,age:.23,reach:170}]};
+  f.arms.left[1]=1;
+  for (let i=0;i<18;i++) draw(swarm,works);
+  const rings = draw(swarm,works);
+  assert.equal(rings.filter(r=>r.mode===4).length,40);
+  for (const mode of [1,3,5,6,7,8]) assert.ok(rings.some(r=>r.mode===mode));
+  assert.equal(program,grain.material);
+  assert.ok(bell.rings[0].whole<.85);
+  f.arms.left[1]=0;
+  draw();
+  assert.equal(bell.rings[0].whole,1);
+  f.energy=.01;
+  for (let i=0;i<22;i++) draw();
+  assert.ok(bell.rings[0].whole<.85);
 });
