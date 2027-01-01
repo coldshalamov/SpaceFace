@@ -17,7 +17,7 @@ export async function createWellView(site, canvas, flight) {
   const { scene, renderer } = stage;
   const drone = fitDrawer(asset.scene);
   // Its own paint has to read inside a blue creature and against a red floor.
-  asset.scene.traverse(({ material }) => {
+  if (!site.beat.inbound) asset.scene.traverse(({ material }) => {
     if (!/Hull|Warning/.test(material?.name)) return;
     material.emissive.setHex(material.name.includes('Hull') ? 0xff3604 : 0xffa020);
     material.emissiveMap = material.map;
