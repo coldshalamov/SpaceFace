@@ -18015,7 +18015,7 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "PLAY-RISE-DESCEND",
+        "SIM-ADVENTURE-HEIGHT",
         "PLAY-RELIC-COUNTERWEIGHT"
       ],
       "files": [
@@ -32748,8 +32748,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "PLAY-RISE-DESCEND",
-        "PLAY-CHASE-SIGHT-GRAB"
+        "SIM-ADVENTURE-HEIGHT",
+        "PLAY-CHASE-SIGHT-AIM"
       ],
       "files": [
         "src/data/inputBindingLabels.js",
