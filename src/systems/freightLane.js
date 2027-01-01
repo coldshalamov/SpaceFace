@@ -120,7 +120,7 @@ export const FREIGHT_TRAIN_HARM_SPEED = 40;
 const FREIGHT_TRAIN_TAG = 'freight_train';
 const FREIGHT_TRAIN_MAX_SPEED = 260;
 /** What a train that was held back may add to its speed to make up the distance. */
-const FREIGHT_TRAIN_CATCH_UP = 60;
+const FREIGHT_TRAIN_CATCH_UP = 16;
 /** What the train stands through. The hall stays up for the same three. */
 const FREIGHT_TRAIN_KEPT = new Set(['wave_cleared', 'rearm', 'run_ended']);
 /** Sent with no place to stop. */
