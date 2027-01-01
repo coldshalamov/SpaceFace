@@ -68,3 +68,8 @@ export function releaseMatrix(out, part, release) {
 export function crossingGirder(steel) {
   return assembly(steel, ['crossing', 'cabin']);
 }
+
+// Faces -X, centred on slot.position. The slit is centred at local y=.5, z=0.
+export function drawer613(steel, far = false) {
+  return steel.part(far ? 'drawerFar' : 'drawer');
+}

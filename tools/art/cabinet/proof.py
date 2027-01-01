@@ -40,7 +40,10 @@ def read(path):
             if 'Far' in path.stem and c>.999:continue
             for i in f.loops:
                 x,y,z=mesh.vertices[mesh.loops[i].vertex_index].co
-                data.append((x,z,-y,a,d,-c,*uv.data[i].uv))
+                if name=='drawer':
+                    data.append((y,z,x,c,d,a,*uv.data[i].uv))
+                else:
+                    data.append((x,z,-y,a,d,-c,*uv.data[i].uv))
         np.array(data,dtype='<f4').tofile(out/(path.stem+'.bin'))
     return mesh
 mat=b.data.materials.new('Foundry')
@@ -63,6 +66,7 @@ link(split.outputs[1],shader.inputs['Roughness'])
 link(split.outputs[2],shader.inputs['Metallic'])
 for path in Path(tmp).glob('*.obj'):
     mesh=read(path)
+    if path.stem=='drawerFar':continue
     if path.stem.startswith('cell') and path.stem!=name:continue
     o=b.data.objects.new(path.stem,mesh)
     scene.collection.objects.link(o)
@@ -89,12 +93,12 @@ scene.render.image_settings.file_format='JPEG'
 scene.render.image_settings.quality=93
 b.ops.object.camera_add()
 cam=scene.camera=b.context.object
-cam.data.angle=math.radians(86 if name=='rack' else 77)
+cam.data.angle=math.radians(96 if name=='drawer' else 86 if name=='rack' else 77)
 dist,center,direction,span={
     'cell':(15,(0,-1,2.45),(.33,-1,.15),12),
     'rack':(6,(.38,0,2.94),(.34,-1,-.21),8),
     'crossing':(22,(0,0,0),(.42,-1,-.24),60),
-    'drawer':(8,(0,0,0),(.54,-1,.21),8),
+    'drawer':(8,(0,0,-.65),(.73,-1,.18),8),
     'gate':(67,(0,0,0),(.23,-1,-.21),46)
 }[name]
 for x,y,z,power,color in [(-.23,-.35,.52,14,(1,.48,.16)),(.48,-.3,.02,5,(1,.79,.58))]:
