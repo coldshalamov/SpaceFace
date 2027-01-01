@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { craneView } from './crane.js';
 import { at, mesh } from '../well/kit.js';
 
 // The quarry face is continuous across the rim. UVs are in metres.
@@ -63,6 +64,7 @@ export async function climbView(scene,kit,site,hall,drone) {
   const root = at(scene,new T.Group());
   root.visible = false;
   quarry(root,kit);
+  const crane = craneView(root,kit);
   const search = searches(root,kit);
   at(root,new T.HemisphereLight(0xc6dbff,0x8f4927,.68));
   at(root,new T.DirectionalLight(0xffe1b7,2),-90,40,-36);
@@ -82,5 +84,6 @@ export async function climbView(scene,kit,site,hall,drone) {
     beacon.position.set(0,6,-1850);
     beacon.intensity = 920+800*Math.sin(now*4);
     search(site.climb,p,now);
+    crane(site.climb,p,now);
   };
 }
