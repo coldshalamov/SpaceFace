@@ -10544,7 +10544,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "A ship carrying a relic reads heavy on a customs scale. Lawful scans flag the difference unless the pilot carries a fence's paperwork. Power has a price, and the price is being wanted."
+      "outcome": "A ship carrying a relic reads heavy on a customs scale. Lawful scans flag the difference unless the pilot carries a fence's paperwork. Power has a price, and the price is being wanted.",
+      "closed": "Cut on 1 January 2027: it fined players for finding the best things in the game and sold them paperwork to stop it. The heavy reading on the scale stays as a picture in CONTENT-RELIC-SPINE."
     },
     {"id":"PLAY-OUTLAW-HOUR","title":"You can be an outlaw in the first hour, and get away with it","domain":"PLAY","fullRowAt":"c0196beddb"},
     {
@@ -10563,9 +10564,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "SIM-RELIC-VARIANCE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/careers/ladders/runnerLadderDefs.js",
         "src/careers/ladders/runnerLadderFsm.js",
@@ -13348,7 +13347,8 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md.",
         "Hold the proposed global rebalance for player evidence. Correcting a dormant card, an incorrect fitted-weapon description or a missed shot does not require a balance sweep."
       ],
-      "outcome": "Preserve starter roles, fitted upgrades and actual firing intervals"
+      "outcome": "Preserve starter roles, fitted upgrades and actual firing intervals",
+      "closed": "Cut on 1 January 2027: everything that could be built has shipped. What was left was a change of gun numbers for its own sake, with nobody having asked for it."
     },
     {
       "id": "PLAY-R-ARSENAL-BANK",
@@ -13560,7 +13560,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Mining makes its own escape route"
+      "outcome": "Mining makes its own escape route",
+      "closed": "Cut on 1 January 2027: what was left was a check that one seam in one starting contract does not grow back after a reload. No player would feel it, and the origin already saves through its own serialize and deserialize."
     },
     {
       "id": "PLAY-R-STRIKE-CROSSFIRE",
@@ -15106,7 +15107,7 @@
     {
       "id": "FX-LIVE-WIRE",
       "board": "art",
-      "title": "The first relic turns the Rope into a visible, audible live wire",
+      "title": "The live Rope carries one bright spark that runs faster as the line tightens",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -15118,11 +15119,11 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-RELIC-SPINE",
-        "PLAY-ROPE-TELLS"
+        "CONTENT-RELIC-SPINE"
       ],
       "files": [
-        "src/render/vfx.js",
+        "src/render/vfx/linePresentation.js",
+        "src/render/masslineRope.js",
         "src/audio/combatVerbCues.js",
         "src/data/audioRecipes.js",
         "src/audio/recipeCaptions.js",
@@ -15134,9 +15135,9 @@
         "test/fb-every-cue-captioned.test.mjs",
         "test/action-vfx.test.mjs"
       ],
-      "player": "After the Filament relic the Rope has a white crackling core and every raider it bites jerks with a zap the pilot can see and hear.",
-      "design": "CONTENT-RELIC-SPINE (dependency) makes the Rope stun hostiles that cross it and, per the ten-moments brief, puts `liveWire: true` on the `tether:latched` payload, emits `relic:liveWireArmed { targetId }` on that latch, and emits `relic:liveWireShock { targetId, pos, ownerId }` per stun. Today nothing shows it. Build the look and the sound; no simulation change. Every clock below is the presentation clock `_updateTetherCable` already names `visualTime` (~:10127); never `state.rng`.\n1. src/render/vfx.js, module level: `export function ropeLiveWireCoreHex(liveWire, redMix) { return liveWire === true && !(Number(redMix) >= 0.5) ? '#f4fbff' : null; }` (the red-under-stress read from PLAY-ROPE-TELLS wins: at redMix >= 0.5 the core keeps its load colour).\n2. src/render/vfx.js, in the event block (~:3079): add `add('tether:latched', (p) => { this._ropeLiveWire = p?.liveWire === true; });` and change the two existing lines to `add('tether:released', (p) => { this._ropeLiveWire = false; this._onTetherRelease(p); });` and `add('tether:broken', (p) => { this._ropeLiveWire = false; this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });`.\n3. src/render/vfx.js `_updateTetherCable(dt)` (:10021). (a) Directly after `this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);` (~:10134) add `const liveWireHex = ropeLiveWireCoreHex(this._ropeLiveWire, cable.redMix); if (liveWireHex) this._ctmp.set(liveWireHex);` (the name `live` is already taken in this function). (b) Directly after `writeMasslineCollarSurface(cable.collars, cable.centerline, profile, 0);` (~:10296) add: when `this._ropeLiveWire === true`, store `this._ropeLiveWireSpan = { ax: axG, az: azG, bx: bxG, bz: bzG, coreW: 2 * profile.coreHalfWidth }` (else set it to null); then, when flash-reduce is off (`!(this.state.settings?.accessibility?.flashReduce || this.state.settings?.video?.flashReduce)`) and `visualTime - (cable.liveWireArcAt ?? -1) >= 0.12`, set `cable.liveWireArcAt = visualTime` and draw one arc. The arc: `n = this._liveWireArcN = ((this._liveWireArcN || 0) + 1) | 0`; `h(k) = fract(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453)` (fract(x) = x - Math.floor(x)); `t0 = 0.1 + 0.5 * h(1)`, `t1 = t0 + 0.3`; the two end points are `A + (B - A) * t0` and `A + (B - A) * t1` on the chord A = (axG, azG), B = (bxG, bzG); the two inner joints sit at 1/3 and 2/3 between them, pushed along the chord perpendicular by +6 wu and -6 wu. Draw each of the 3 segments with `this._spawnLeanStreak(midX, 0.4, midZ, 0.09, 3 * profile.coreHalfWidth, segmentLength, 1, '#bfefff', 0, 0, dirX, dirZ)` (mid = segment midpoint, dir = segment direction). With flash-reduce on, no arcs; the white core still holds steady.\n4. src/render/vfx.js: in the same event block add `add('relic:liveWireShock', (p) => this._onLiveWireShock(p));` and a method `_onLiveWireShock(p)`: return when `!p?.pos` or `!this._ropeLiveWireSpan`. Admission: keep `this._liveWireForkAt` (an array of visualTime stamps); drop stamps older than 0.18 s; when 6 remain, skip the draw (the zap sound still plays); else push now. Start S = the point on the span chord nearest `p.pos` (project and clamp t to [0, 1]). Draw two branches from S to `p.pos`, each 4 segments: joint i (i = 1..3) at `S + (pos - S) * i / 4` plus the S-to-pos perpendicular times `0.12 * |pos - S| * (2 * h(i) - 1)` for branch one and the negative of that for branch two (h as in item 3, n bumped once per fork). Each segment: `this._spawnLeanStreak(midX, 0.4, midZ, 0.18, this._ropeLiveWireSpan.coreW, segmentLength, 1, '#f4fbff', 0, 0, dirX, dirZ)`. Then, when flash-reduce is off, a flash disc `this._spawnLeanPuff(p.pos.x, 0.4, p.pos.z, 0.12, 20, 20, 1, 0, '#f4fbff', 0, 0, 1, 0)` (radius 10).\n5. src/data/audioRecipes.js, directly after the `sfx_tether_latch_lock` recipe (~:2150): `{ id: 'sfx_live_wire_arm', twin: 'relic:liveWireArmed', category: 'weapon', type: 'oscillator', wave: 'sawtooth', baseFreq: 220, freqSweep: [220, 440], sweepTimeS: 0.12, repeatCount: 2, repeatIntervalS: 0.08, gainEnvelope: { attack: 0.002, sustain: 0.1, release: 0.08 } }` and `{ id: 'sfx_live_wire_zap', twin: 'relic:liveWireShock', category: 'weapon', type: 'noise_filtered', baseFreq: 3200, filterType: 'bandpass', filterFreq: 3200, filterQ: 4, gainMult: 0.6, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.0, release: 0.06 } }`.\n6. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, next to `'tether:latched': 'sfx_tether_latch_lock'` ~:216): add `'relic:liveWireArmed': 'sfx_live_wire_arm',` and `'relic:liveWireShock': 'sfx_live_wire_zap',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its twelve verbs. Do not add them to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes them and plays the shock at its `pos`. Do not change the plain latch lock.\n7. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:22), two rows in the existing shape: `sfx_live_wire_arm: Object.freeze({ text: 'The Rope goes live.', urgency: 'normal', event: 'relic:liveWireArmed' }),` and `sfx_live_wire_zap: Object.freeze({ text: 'The live Rope bites a hull.', urgency: 'high', event: 'relic:liveWireShock' }),`. The player word is the Rope, never line.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/vfx.js,src/audio/combatVerbCues.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,test/rope-live-wire-look.test.mjs -- node --test test/rope-live-wire-look.test.mjs test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs. The new test asserts: `ropeLiveWireCoreHex(false, 0)` is null; `ropeLiveWireCoreHex(true, 0.2)` is '#f4fbff'; `ropeLiveWireCoreHex(true, 0.7)` is null; `combatVerbRecipe('relic:liveWireShock')` is 'sfx_live_wire_zap' and `combatVerbRecipe('relic:liveWireArmed')` is 'sfx_live_wire_arm'; both recipe ids appear in `RECIPES` (src/data/audioRecipes.js; `combatVerbRecipe` and `verbCueDispatchIds` come from src/audio/combatVerbCues.js); and `verbCueDispatchIds()` includes both event names.",
+      "player": "With the Filament aboard there is always a point of white running along your Rope. Somebody flies into the line, the spark jumps to them, and they jerk.",
+      "design": "Waits for CONTENT-RELIC-SPINE, which sends liveWire: true on tether:latched, relic:liveWireArmed { targetId } and relic:liveWireShock { targetId, pos, ownerId }. This row is only the picture and the sound. The Rope stays thin and blue, and red under stress. It never turns white.\nPART A, the picture. The cable is drawn in src/render/vfx/linePresentation.js, in the block that sets uniforms.uRopeColor, and by the shader in src/render/masslineRope.js.\n1. One bead: a white point as wide as the Rope and about 4 WU long, running from the ship to the load. One trip takes 1.2 s on a slack line and 0.35 s on a tight one (mix by l, the load value used there). It is one uniform in the Rope's own shader, its place along the line from 0 to 1, or -1 for none. rope.returnAt is an example of exactly such a value.\n2. On relic:liveWireShock the bead jumps at once to the nearest place on the line, and from there one forked stroke crosses to p.pos for 0.12 s, in the way the lightning coil's arc is already drawn. Then the bead starts again from the ship.\n3. At most three strokes at once. With flashes reduced: no stroke, and the bead stands still at the load.\nPART B, the sound, which a small model can do with no choice left.\n4. src/data/audioRecipes.js, after the sfx_tether_latch_lock recipe: { id: 'sfx_live_wire_zap', twin: 'relic:liveWireShock', category: 'weapon', type: 'noise_filtered', baseFreq: 3200, filterType: 'bandpass', filterFreq: 3200, filterQ: 4, gainMult: 0.6, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.0, release: 0.06 } }\n5. src/audio/combatVerbCues.js, PLAYER_ACTION_CUES: 'relic:liveWireShock': 'sfx_live_wire_zap', beside 'tether:latched'. Not in COMBAT_VERB_CUES, whose twelve verbs a test counts.\n6. src/audio/recipeCaptions.js, HERO_RECIPE_CAPTIONS: sfx_live_wire_zap: Object.freeze({ text: 'The live Rope bites a hull.', urgency: 'high', event: 'relic:liveWireShock' }),",
+      "check": "npm test -- test/rope-live-wire-look.test.mjs test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs\nThe test: no relic, the bead value is -1 on every frame; with it, the bead goes from 0 to 1 and starts again, in a shorter time on a tight line; a shock puts it at the nearest point; the cue and its caption exist. Then one look at play size. The Rope is still a thin blue line with one light in it.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -15146,7 +15147,24 @@
         "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line."
       ],
       "outcome": "After the Filament relic the Rope has a white crackling core and every raider it bites jerks with a zap the pilot can see and hear.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "craft": {
+        "moment": "You tie on to a rock the way you have a thousand times, and this time something small and white runs down the line to it, and comes again, and again. You pull tight and it starts to hurry. A raider cuts across behind you without looking. There is a crack, a white fork, and his engines are out.",
+        "sparks": [
+          "The spark is a gauge. Its speed is how tight the line is, and a player will read that from the corner of an eye without ever being told.",
+          "It always runs from you to the load. Whatever lives in that coil is going somewhere, and it starts at your ship."
+        ],
+        "technique": [
+          "Move the bead by adding speed times time to a phase, never by phase = time times speed. Otherwise it leaps when the line tightens.",
+          "One small moving thing on a still line draws the eye harder than a whole line that glows."
+        ],
+        "bar": "Good: at a glance you know this Rope from an ordinary one, and it is still thin. Generic: lightning wrapped all along the cable.",
+        "traps": [
+          "The pointer's finger and tail (friend plan) also run light along this line for a moment after a catch. If that has landed, start the bead when it has finished.",
+          "Sound is low priority. If part A is done and B is not, ship A."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-MISSILE-COMES-HOME",
@@ -15195,32 +15213,30 @@
     {
       "id": "PLAY-HULL-ROLLOUT",
       "board": "design",
-      "title": "The first flight out in a newly bought hull is spoken for",
+      "title": "Your second-hand ship still has somebody's load in its clamps",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 73,
+      "priority": 50,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-HULL-VERBS-REEL"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/onboarding.js",
-        "test/hull-rollout-line.test.mjs"
+        "test/hull-rollout.test.mjs"
       ],
       "tests": [
         "test/adventure-returning-pilot.test.mjs",
         "test/b0-one-verb.test.mjs",
         "test/night-x57.test.mjs"
       ],
-      "player": "The first time a pilot undocks in a hull they saved for, the yard clerk signs it over and the hull's maker says its line.",
-      "design": "Buying a hull (src/systems/ships.js `buyShip` ~:3029 emits `ship:purchased { defId, price }`; `buyImpound` ~:2978 emits the same event when a pilot buys a hull off the impound lot, and that counts as a hull saved for too) ends in a caption. Build the rollout in src/systems/onboarding.js, where the once-only player lines already live in `state.player.hints`. Every listener below is registered the way the file already does it: `this._unsubs.push(bus.on(...))`.\n1. In `init` (:539), beside the first `dock:docked` listener (~:665), add `this._unsubs.push(bus.on('ship:purchased', (p) => this._onHullPurchased(p)));`. `_onHullPurchased(p)`: return when `!p || !p.defId || !(p.price > 0)` (a granted hull is not saved for); else `if (!this.state.player.hints) this.state.player.hints = {};` and set `this.state.player.hints['rolloutDue_' + p.defId] = true` (a save between buying and leaving keeps it).\n2. In the existing `dock:undocked` listener (~:764, the one that bumps `this._dockEpoch`), add a last call `this._maybeRollout();`. `_maybeRollout()`: `const st = this.state;` return when `st.run?.kind === 'survival' && st.run.phase !== 'inactive'` (the file's own Swarm guard, ~:1273). Read `hints = st.player.hints`; return when missing. Find the first key in `hints` that starts with `rolloutDue_` and is true; return when none; `defId = key.slice('rolloutDue_'.length)`. If `st.player.ownedShips?.[st.player.activeShipIndex || 0]?.defId !== defId` (buying does not make a hull active), return and leave the due key. If `hints['rollout_' + defId] === true`, delete the due key and return. Else set `hints['rollout_' + defId] = true`, delete the due key, call `this._sayRollout('rollout:clerk', \"Signed, stamped, yours. Scratch it and it's still yours.\")`, emit `this.bus.emit('hull:rollout', { defId })` (the yard horn in FX-ROOM-SOUND-IDENTITY keys on it), and set `this._rolloutLineAtS = (Number(st.simTime) || 0) + 2.0` and `this._rolloutDefId = defId`.\n3. `_sayRollout(id, text)`: copy the voice-or-toast pattern of the tutorial voice (~:2007-2010): `const voice = this.helpers && this.helpers.voice; const said = voice && typeof voice.say === 'function' && voice.say({ channel: 'comms', id, kind: 'info', ttl: 5, text }); if (!said) this.bus.emit('toast', { text, kind: 'info', ttl: 5 });`. The line is said whether tutorial hints are on or off; it is a person talking, not a hint.\n4. In `update(dt, state)` (:2492), directly after the `_speakCombatStickHint` line and BEFORE `const ob = state.onboarding;` (that line returns when the tutorial is over, and a hull is bought long after it): `if (this._rolloutLineAtS != null && (Number(state.simTime) || 0) >= this._rolloutLineAtS) { const text = shipDefinitionFor(this._rolloutDefId)?.signatureLine; this._rolloutLineAtS = null; this._rolloutDefId = null; if (typeof text === 'string' && text.trim()) this._sayRollout('rollout:hull', text); }`. Change the import on line ~50 to `import { SHIPS, shipDefinitionFor } from '../data/ships.js';` (the function is at src/data/ships.js :1200; `signatureLine` is the field CONTENT-HULL-VERBS adds). No line is invented here.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/onboarding.js,test/hull-rollout-line.test.mjs -- node --test test/hull-rollout-line.test.mjs test/adventure-returning-pilot.test.mjs test/b0-one-verb.test.mjs. The new test builds the system the way test/adventure-returning-pilot.test.mjs does (`createGameState(47)`, `createBus()`, `Object.create(onboarding)`), calling `init({ state, bus, helpers: { voice: { say(line) { said.push(line); return true; } } } })`, and sets `state.player.ownedShips = [{ defId: 'ship_wasp' }, { defId: 'ship_pelican' }]`. Cases: (1) `activeShipIndex = 1`, emit `ship:purchased { defId: 'ship_pelican', price: 12000 }` then `dock:undocked {}`: exactly one line with id `rollout:clerk` and one `hull:rollout { defId: 'ship_pelican' }` on the bus; advance `state.simTime` by 2.0 and call `update(0.016, state)`: one line with id `rollout:hull` whose text equals `shipDefinitionFor('ship_pelican').signatureLine` (CONTENT-HULL-VERBS, a dependency, puts it on the row). (2) Emit the same purchase and undock again: no new line. (3) A fresh system, `ship:purchased { defId: 'ship_pelican', price: 0 }` then undock: no line. (4) A fresh system with `activeShipIndex = 0`: purchase at 12000 then undock says nothing; set `activeShipIndex = 1` and undock again: the clerk line plays once. (5) With `state.onboarding = null` case 1 still says both lines.",
+      "player": "You fly out in the ship you saved for, and a few seconds later something drops off the back of it. The clerk says it is not on the paperwork. It is the first thing you throw with your new ship.",
+      "design": "Adventure only. Replaces two spoken lines with a thing. All in src/systems/onboarding.js, where the once-only lines are already remembered in state.player.hints.\n1. In init, beside the other this._unsubs.push(bus.on(...)) lines: on 'ship:purchased' call this._onHullPurchased(p). It returns unless p.defId is set and p.price > 0. Then: const hints = this.state.player.hints || (this.state.player.hints = {}); if (!hints['rollout_' + p.defId]) hints['rolloutDue_' + p.defId] = true;\n2. In the existing listener for 'dock:undocked' that calls this._maybeSpeakFitFelt(), add this._maybeRollout() after it. It returns in a Swarm run (copy the test for st.run?.kind === 'survival' used in this file). It takes defId of st.player.ownedShips[st.player.activeShipIndex || 0]. If hints['rolloutDue_' + defId] is not true, return. Delete that key, set hints['rollout_' + defId] = true and this._rolloutAt = st.simTime + 4.\n3. In update(dt, state), after this._step('_speakCombatStickHint', state) and before the line that returns when the tutorial is over: if (this._rolloutAt != null && state.simTime >= this._rolloutAt) { this._rolloutAt = null; this._step('_dropOldLoad', state); }\n4. _dropOldLoad(state): const ship = state.entities.get(state.playerId); return if it is missing, dead or docked. back = the unit vector opposite to (Math.cos(ship.rot), Math.sin(ship.rot)). Spawn with spawnJettisonedCargoPod (src/systems/lootShards.js) at ship.pos + back * (ship.radius + 8), vel = ship.vel + back * 14, ownerId null, commodityId 'cmdty_scrap_metal', unitMass 1, amount = the ship's own mass rounded, no less than 20 and no more than 60. So it is always a good weight for that ship to swing.\n5. Then say it with the voice-or-toast pattern already in this file (const voice = this.helpers && this.helpers.voice ...), channel 'comms', id 'rollout:clerk', ttl 6, text: \"Last owner left that in the clamps. It's not on my sheet, so it isn't mine.\"\n6. Drop it once for each hull. A hull taken off the impound lot counts as bought: it sends the same event.",
+      "check": "npm test -- test/hull-rollout.test.mjs test/adventure-returning-pilot.test.mjs test/b0-one-verb.test.mjs\ntest/hull-rollout.test.mjs builds the system as test/adventure-returning-pilot.test.mjs does, with helpers.voice.say collecting lines and a spawnEntity that keeps what it is given. Bought at 28000 and undocked in it: nothing for 3.9 s, then one pod behind the ship, slower than the ship by 14, weighing the ship's mass, and one line. Undock again: nothing. Bought at price 0: nothing. Bought but still flying the old hull: nothing, and it comes the first time the new one is flown. With the tutorial over (state.onboarding null) it still works. In a Swarm run: nothing.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -15231,7 +15247,24 @@
         "Row edit 21 Dec: docs/worldbuilding/sheets/ships/hull-sheets.md section 7 makes no change here: it reads `signatureLine`, and CONTENT-HULL-SIGNATURES gives every hull one."
       ],
       "outcome": "The first time a pilot undocks in a hull they saved for, the yard clerk signs it over and the hull's maker says its line.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "craft": {
+        "moment": "Sixty hauls for this ship. You take it out slowly, listening to it. Clunk. Something rolls out from under the tail and hangs there in your wake, a dented crate with another company's paint on it. The clerk does not even sound surprised. You turn round, and you already know what you are going to do with it.",
+        "sparks": [
+          "The ship has a past. Every hull in this game was somebody's, and this is the cheapest possible proof of it.",
+          "It is a lesson nobody will notice being taught: the crate weighs what the ship weighs, so the first swing in a new hull is the one that shows its weight best.",
+          "It is sellable. A player can take it straight back to the clerk who just said it was not hers."
+        ],
+        "technique": [
+          "Follow the numbers as written. The one thing to judge is the place it appears: behind the stern, never in front of the glass, never inside the station. Four seconds of flying puts it clear of the bay."
+        ],
+        "bar": "Good: the player laughs, turns round and ropes it. Generic: \"Congratulations on your new ship.\"",
+        "traps": [
+          "No plate, no marker, no objective. If they never notice the crate, that is their story.",
+          "Spawn it in update, never inside the undock message: the ship is not in the world yet at that moment."
+        ],
+        "level": "any"
+      }
     },
     {"id":"SIM-THE-MILL","title":"The Mill: six rock halves grind round the Cathedral's mouth","domain":"SIM","fullRowAt":"c0196beddb"},
     {
@@ -17594,8 +17627,7 @@
       "dependsOn": [
         "FX-LIVE-WIRE",
         "SIM-ROPE-TRIPWIRE",
-        "PLAY-RELIC-SEAL",
-        "FX-BENDS-ROPE"
+        "PLAY-RELIC-SEAL"
       ],
       "files": [
         "src/render/vfx.js",
@@ -20144,7 +20176,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "In Swarm, the Coupler card makes every body the towed rock touches join a train of up to four cars, exactly as the Coupler Head does in Adventure: one behaviour, two ways to get it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 1 January 2027: tidying. Its own text says nothing changes on screen, and the table it leaned on was never built."
     },
     {
       "id": "SIM-ROPE-TRIPWIRE",
@@ -20163,7 +20196,6 @@
         "replays"
       ],
       "dependsOn": [
-        "SIM-ROPE-HEAD-BEND",
         "STRUCT-ONE-NAME"
       ],
       "files": [
@@ -21041,7 +21073,8 @@
         "DIRECT-POWER-BENDS (2026-12-20): a power bend or a pairing; read plans/first-hour/briefs/dir.power-bends.md section 3 for the numbers, the answer, the look and the sound."
       ],
       "outcome": "A strung Tripwire draws as the Eye's pale wire; a Harpoon pierce spits sparks.",
-      "brief": "plans/first-hour/briefs/dir.power-bends.md"
+      "brief": "plans/first-hour/briefs/dir.power-bends.md",
+      "supersededBy": "SIM-ROPE-TRIPWIRE"
     },
     {
       "id": "FX-BENDS-TK",
@@ -21100,7 +21133,7 @@
       "dependsOn": [
         "SIM-SHOVE-KNOCKON-SKITTLES",
         "FX-30",
-        "FX-BENDS-ROPE",
+        "SIM-ROPE-TRIPWIRE",
         "FX-BENDS-TK"
       ],
       "files": [
@@ -21334,7 +21367,6 @@
       "dependsOn": [
         "DIRECT-POWER-BENDS",
         "SIM-ROPE-TRIPWIRE",
-        "FX-BENDS-ROPE",
         "FX-BEND-SOUNDS-A",
         "STRUCT-RELIC-BEND-LEDGER",
         "FX-RELIC-BENDS"
@@ -21862,7 +21894,7 @@
     {
       "id": "PLAY-HULL-SPIKE",
       "board": "engine",
-      "title": "The Drifter reels a rock onto its spike and wears it as a shield and a ram",
+      "title": "The Drifter wears a rock on its nose",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -21873,14 +21905,12 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "PLAY-HULL-FLING"
-      ],
+      "dependsOn": [],
       "files": [
+        "src/data/ships.js",
         "src/systems/tetherGameplay.js",
         "src/combat/bodyHold.js",
-        "test/hull-sig-spike.test.mjs",
-        "src/data/survivalUnlocks.js"
+        "test/hull-sig-spike.test.mjs"
       ],
       "tests": [
         "test/rope-larger-than-life.test.mjs",
@@ -21888,9 +21918,9 @@
         "test/ruud.test.mjs",
         "test/rubric.test.mjs"
       ],
-      "player": "A Drifter pilot reels a roped rock all the way in and it locks onto the spike in front of the nose: they fly with it as a shield, ram with it, and F lets it go with the ordinary launch.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.bowLock`: maxMass 144, lockLength 22, snapSpeed 180. The Colossus uses the same lock with its own numbers (PLAY-HULL-FEED fires it).\n1. New src/combat/bodyHold.js, the one shared way a hull carries a body at a fixed slot (the Tally and the Colossus reuse it): `export function holdBodyAtSlot(state, holder, body, slot, dt, evidence)`. It computes the desired body velocity `holder.vel + (slot - body.pos) * 8` (8 per second closes the gap without overshoot at 60 Hz), the impulse `J = (desired - body.vel) * bodyMass` capped at `bodyMass * 400 * dt` in length, and delivers `J` to the body and `-J` to the holder through `deliverPhysicalImpulseDetailed(state, entity, J, evidence, { scaleEnvironment: false, continuous: true, dt })` from src/combat/physicalEffects.js, the continuous lane telekinesis uses for its orbit hold (src/systems/telekinesis.js ~:706-715). Equal and opposite: a heavy rock slows a light hull (R12). `bodyMass` is `body.physicsBody?.mass || body.mass || 1`. Also export `bowSlot(holder, body, out)`: with the hull's forward `(Math.cos(holder.rot), Math.sin(holder.rot))` (the convention of src/systems/bracket.js:220) and `d = (Number(holder.radius) || 14) + (Number(body.radius) || 6) + 1`, it writes `out.x = holder.pos.x + cos * d`, `out.z = holder.pos.z + sin * d` and returns `out`.\n2. src/systems/tetherGameplay.js `update` (:365), the active-line branch: directly after the `this._publishTow(attachments, state, player, target, boundAttachment, dt, ...)` call (~:516-518) and before that branch's `return;`, call a new method `this._stepBowLock(state, player, target, boundAttachment, dt)`. The lock is system runtime, `this._bowLocked` (a boolean beside `this._bridleActive`; not saved). `_stepBowLock` reads `sig`; when `sig?.bowLock`, the target mass (`target.physicsBody?.mass || target.mass`) is `<= sig.bowLock.maxMass` and `boundAttachment.restLength <= sig.bowLock.lockLength`, it sets `this._bowLocked = true`. While `this._bowLocked` it calls `holdBodyAtSlot(state, player, target, bowSlot(player, target, this._bowSlot), dt, evidence)` with `evidence = { kind: 'tether', tag: 'tether_hold', actorId: state.playerId, tick: state.tick, provenance: { actorId: state.playerId, weaponId: null, tag: 'tether_hold', tick: state.tick } }` (the telekinesis orbit evidence shape, telekinesis.js:661), so a kill with the carried body credits the pilot.\n3. The lock ends (`this._bowLocked = false`) when: F cuts the line (set it false as the first line of `_cutActive` :2345; the rest of the ordinary cut runs unchanged, so the launch and `tether:cut` are the ordinary ones); `_resetRuntime` runs (:1996: load, new game, sector change); the target dies or despawns; or a `physics:impact` whose `aId` or `bId` is the carried body arrives with `preSolveClosingSpeed >= sig.bowLock.snapSpeed` (subscribe it in the `this._acquisitionUnsubs` list in `init`, ~:310) — the snap leaves the line active and loaded, so the pilot is still roped to it.\n4. In `_mirror` (~:2960), beside `t.slingshotT = Math.max(0, finite(t.slingshotT, 0));` (~:3012), add `if (t.active === true && this._bowLocked === true) t.bowLocked = true; else delete t.bowLocked;` (the key exists only while locked: state.player is hashed whole, src/core/simSnapshot.js:259, and a false written for every ship would move every replay) so presentation can read the lock and a line that ends by break, dock or sector change never shows locked.\n5. New test test/hull-sig-spike.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Drive the real latch, reel and cut through tetherGameplay as test/rope-larger-than-life.test.mjs does. Drifter: reel a 100 t rock to 20 WU and it locks; after 60 steps of forward thrust its distance from the bow slot stays under 3 WU; F lets go and `tether:cut` fires with the ordinary payload. Drifter on a 200 t rock: no lock. Hitch on a 100 t rock at 20 WU: no lock. A 200 wu/s impact on the carried rock unlocks it and the line stays active.\nLast: add 'ship_drifter' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Drifter.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/tetherGameplay.js,src/combat/bodyHold.js,test/hull-sig-spike.test.mjs,src/data/survivalUnlocks.js -- node --test test/hull-sig-spike.test.mjs test/rope-larger-than-life.test.mjs test/director-rope-kills.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/tetherGameplay.js,src/combat/bodyHold.js,src/data/survivalUnlocks.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/tetherGameplay.js,src/combat/bodyHold.js,src/data/survivalUnlocks.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
+      "player": "Reel a rock all the way in and it locks onto the spike. Now you have a shield, a ram and a shot, and it is the same rock.",
+      "design": "Player only, in both modes. Read the rule from player.data?.derived?.signature, never from a hull id.\n1. src/data/ships.js, the ship_drifter row, after stockGuns: signature: Object.freeze({ verb: 'Spike', line: 'Reel a rock right in and wear it on the nose', bowLock: Object.freeze({ maxMass: 144, lockLength: 22, snapSpeed: 180 }) }). The Rope's shortest length is 18, so 22 is reached by reeling all the way.\n2. New src/combat/bodyHold.js. export function bowSlot(holder, body, out): d = holder.radius + body.radius + 1; out.x = holder.pos.x + cos(holder.rot) * d; out.z = holder.pos.z + sin(holder.rot) * d; return out. export function holdBodyAtSlot(state, holder, body, slot, dt, evidence): desired velocity = holder.vel + (slot - body.pos) * 8; J = (desired - body.vel) * bodyMass, its length capped at bodyMass * 400 * dt; deliver J to the body and -J to the holder with deliverPhysicalImpulseDetailed(state, entity, J, evidence, { scaleEnvironment: false, continuous: true, dt }) from src/combat/physicalEffects.js. bodyMass = body.physicsBody?.mass || body.mass || 1. Equal and opposite, so a heavy rock is felt. src/systems/telekinesis.js holds its orbit the same way: copy its evidence object, with tag 'tether_hold'.\n3. src/systems/tetherGameplay.js, update(): in the branch for an active line, straight after this._publishTow(...) and before its return, call this._stepBowLock(state, player, target, boundAttachment, dt). It sets this._bowLocked = true when the rule exists, the target's mass is at most maxMass and boundAttachment.restLength <= lockLength. While locked it calls holdBodyAtSlot with bowSlot.\n4. The lock ends when F cuts the line (first line of _cutActive), when _resetRuntime runs, when the target is gone, when the pilot pays the Rope out past lockLength + 4, or when a physics:impact on the carried body has preSolveClosingSpeed of snapSpeed or more. After a snap the line is still tied. F launches with the ordinary rules, plus what the ship is doing: since the rock moves with the nose, letting go in a boost sends it straight ahead.\n5. _mirror: where the line's other fields are written, t.bowLocked = true only while it is locked, otherwise delete the key. state.player is hashed whole, and a false written for every ship would move every replay.",
+      "check": "npm test -- test/hull-sig-spike.test.mjs test/rope-larger-than-life.test.mjs test/director-rope-kills.test.mjs\ntest/hull-sig-spike.test.mjs, with the player built from getDerivedStats('ship_drifter') and a second one from 'ship_kestrel', drives the real latch, reel and cut as test/rope-larger-than-life.test.mjs does. Drifter and a 100 t rock: reeled in, it locks, and after 60 steps of thrust it is within 3 of the bow slot. A shot fired at the nose stops on the rock. F lets it go and tether:cut carries the ordinary payload. Let go during a boost: the rock is faster along the nose than the ship. A 200 t rock never locks. The Hitch never locks. A blow of 200 on the rock unlocks it and the line stays.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. No replay should move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -21900,7 +21930,26 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Drifter pilot reels a roped rock all the way in and it locks onto the spike in front of the nose: they fly with it as a shield, ram with it, and F lets it go with the ordinary launch.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "craft": {
+        "moment": "Two gunships have you lined up across open space. You rope a rock, reel until it thumps home, and put it between you and them. You fly straight down their fire behind it, sparks coming round both sides, and when you can read the paint on the first one you hold Shift and let go.",
+        "sparks": [
+          "One rock, three uses in four seconds, chosen by the pilot: hide behind it, hit with it, throw it. No other ship can do that sentence.",
+          "The thump when it locks matters. The nose dips by the weight of the rock and comes back. The equal push in step 2 gives you that free, so do not damp it away.",
+          "Not only rocks. A dead Wasp on the spike, still wearing its paint, is a figurehead."
+        ],
+        "technique": [
+          "8 per second closes the gap fast without overshoot at 60 steps a second. Higher rings like a spring, lower hangs behind like a trailer.",
+          "Write bodyHold.js for any hull and any slot. The Tally (PLAY-TALLY-ACCRETE) uses it twelve times over."
+        ],
+        "bar": "Good: turning with a rock on the nose feels like turning a wheelbarrow. Generic: a rock glued to the ship with no weight.",
+        "traps": [
+          "Never set the rock's position. Push it, or it will pass through walls and throw ships into the sky.",
+          "Enemy Drifters use the same hull (Reaver, Jackal). The rule is for state.playerId only.",
+          "The nose spike on the model is FX-DRIFTER-SPIKE. This row does not wait for it."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-HULL-REACH",
@@ -22336,7 +22385,7 @@
     {
       "id": "FX-DRIFTER-SPIKE",
       "board": "art",
-      "title": "The Drifter's drill becomes a long spike with jaw teeth",
+      "title": "The Drifter's drill becomes a long spike with three worn jaws",
       "domain": "FX",
       "lane": "fx",
       "phase": "checkpoint",
@@ -22347,9 +22396,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "FX-HAWSER-TWIN-WINCH"
-      ],
+      "dependsOn": [],
       "files": [
         "tools/blender/forge/ships/drifter.py",
         "src/render/assetIndex.json",
@@ -22374,7 +22421,25 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "The Drifter reads as a crooked hull with a needle out front: a long lance with three yellow jaw teeth at its root, the place a reeled rock locks on.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "craft": {
+        "moment": "In the picker it is an ugly crooked ship with a needle on the front as long as half its body. You do not need a word of text to know what you are supposed to do with that.",
+        "sparks": [
+          "The jaws are not clean. Thousands of rocks have been on them: bright bare steel on the three inner faces, old hazard yellow only where nothing ever touches.",
+          "Three long scratches run back along the hull from the root of the spike, where loads have slipped. That is the accident report, and it is painted on the ship."
+        ],
+        "technique": [
+          "Judge it at 50 pixels first and only then up close. From the play camera a spike is a line, so its length is what counts; its thickness will not be seen.",
+          "The lamp at the root is the one light. It marks the place where the rock sits, so put it where a rock of radius 12 will not hide it: on the bracket, above."
+        ],
+        "bar": "Good: you can pick the Drifter out of six hulls in silhouette. Generic: a cone stuck on a box.",
+        "traps": [
+          "The Reaver and the Jackal fly this hull too. Look at theirs after you publish, in their own paint.",
+          "Publishing rewrites shared JSON files that others are editing. Touch only the entries for the Drifter.",
+          "Use npm test -- <file> for the tests. The old own-tree commands in this row are out of date."
+        ],
+        "level": "claude"
+      }
     },
     {
       "id": "FX-RANGER-SPEAR-LAMPS",
@@ -22810,7 +22875,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "A Loom pilot looks back and sees all four ties they strung: the newest on the Rope, the older three as lit cables, each between the two things it binds.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "supersededBy": "PLAY-LOOM-TIES"
     },
     {
       "id": "FX-ANVIL-HULL",
@@ -30698,12 +30764,12 @@
     {
       "id": "PLAY-SALVAGE-BY-HAND-CRACK",
       "board": "design",
-      "title": "Ram or throw a rock into a wreck and it cracks open",
+      "title": "Hit a wreck hard and it splits, and its cargo flies out of the far side",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 74,
+      "priority": 30,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -30711,10 +30777,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "SIM-HAUL-STICK",
-        "SIM-YARD-HAUL-LANDS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/aftermathWrecks.js",
         "src/systems/yardWinch.js",
@@ -30726,9 +30789,9 @@
         "test/aftermath-field-drain.test.mjs",
         "test/yard-winch.test.mjs"
       ],
-      "player": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away.",
-      "design": "1. src/systems/aftermathWrecks.js, _shedChipsFromWreck: crack the wreck when the impact deltaV is at least IMPACT_TEAROFF_LAW.heavyDeltaV (34), data.cracked is not set, it has no salvageSourceKey, no persistenceOwner 'salvage', no physicalCustodyOnly, and it is not a crackerRun load.\n2. A body whose own _haul field is set ('aboard' or 'core', held or flying) never cracks: a haul swung into a wall would otherwise shed dozens of pods. It can crack after the burst.\n3. Cracking splits its salvagePool into 3 to 6 pods (count from state.rng, never more than the pool has entries) with spawnJettisonedCargoPod (src/systems/lootShards.js), on a ring at the wreck's radius + 8 WU, moving out at 25 WU/s plus the wreck's velocity. Then empty the pool, set data.cracked = true and emit salvage:cracked { wreckId, pods }.\n4. The first crack in a session shows the toast \"Cracked open. Rope the parts.\"\n5. src/systems/yardWinch.js, takeLoad: a wreck with data.cracked pays a quarter of its scrap, rounded, at least 1, because its goods already left as pods. A 40-mass wreck gives 10 whole and 3 cracked.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/aftermathWrecks.js,src/systems/yardWinch.js,test/salvage-crack.test.mjs -- node --test test/salvage-crack.test.mjs test/break-seam.test.mjs test/hull-breakup-bounds.test.mjs test/aftermath-field-drain.test.mjs test/yard-winch.test.mjs\ntest/salvage-crack.test.mjs, through the live impact path: a wreck struck at deltaV 40 gives 3 to 6 pods once and an empty pool; a second blow gives none; a ship aboard a haul struck at deltaV 40 emits no salvage:cracked; at the hook a cracked 40-mass wreck gives 3 Scrap Metal and a whole one gives 10.\nnode scripts/test-kit/own-tree.mjs --own=src/systems/aftermathWrecks.js,src/systems/yardWinch.js,test/salvage-crack.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
+      "player": "A wreck is a nut. Ram it or throw a rock at it and it cracks, and everything inside comes out of the other side in the direction you hit it.",
+      "design": "1. src/systems/aftermathWrecks.js, _shedChipsFromWreck(wreck, wreckIsA, payload, dp, state). Straight after the line if (!(deltaV >= IMPACT_TEAROFF_LAW.deltaV)) return; call this._crackWreck(wreck, wreckIsA, payload, deltaV, state). The chips that follow stay as they are.\n2. _crackWreck does nothing unless deltaV >= IMPACT_TEAROFF_LAW.heavyDeltaV (34) and the wreck has no data.cracked, no data.salvageSourceKey, no data.physicalCustodyOnly, no data._haul and no _haul, data.persistenceOwner is not 'salvage' and its data.salvagePool holds at least one unit. (A ship in a haul must not shed dozens of crates. It may crack after the burst.)\n3. Split the pool into 3 to 6 pods: count = 3 + (hash32(wreck.id | 0, state.tick | 0) >>> 0) % 4 (hash32 is already imported in this file), never more than the units in the pool. Deal the goods round the pods, each pod one commodity. Spawn each with spawnJettisonedCargoPod (src/systems/lootShards.js) with ownerId null.\n4. Where they go: out = the payload's normal, flipped so that it points away from the thing that hit the wreck (the code just below shows the flip for the chips). Pod i leaves at an angle of (i / (count - 1) - 0.5) * 1.2 rad about out, from wreck.radius + 8 WU, with the wreck's velocity plus 55 WU/s along its angle. So a blow from the left empties it to the right.\n5. Set data.salvagePool = {}, data.cracked = true and emit salvage:cracked { wreckId, pods: count, pos, dirX, dirZ }.\n6. The first crack in a session shows the toast \"Cracked open. Rope the parts.\"\n7. src/systems/yardWinch.js, takeLoad: for body.data.cracked the scrap is Math.max(1, Math.round(scrap(mass) / 4)), because the goods have already left.",
+      "check": "npm test -- test/salvage-crack.test.mjs test/hull-breakup-bounds.test.mjs test/aftermath-field-drain.test.mjs test/yard-winch.test.mjs\ntest/salvage-crack.test.mjs, through the live impact path: a wreck with 12 units struck from the left at a deltaV of 40 gives 3 to 6 pods, all of them moving right of the wreck, 12 units in all, and an empty pool. A second blow gives none. At 30: none. A wreck in a haul at 40: none. At the hook a cracked 40-mass wreck gives 3 Scrap Metal, a whole one 10.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -30737,7 +30800,25 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away."
+      "outcome": "Hit a wreck hard (ram it or throw a rock into it) and it cracks open, spilling its salvage as pods you can rope or carry away.",
+      "craft": {
+        "moment": "There is a dead freighter in the dark and a beam would take it apart in a minute. You rope a rock instead. You line up so that your own ship is not in the way, swing, and let go. It goes in one side, the whole hull jumps, and five crates burst out of the other like a fist through a wall, tumbling, lights still on.",
+        "sparks": [
+          "The direction is the game in it. Crack it toward your own ship and you collect with a turn. Crack it toward a raider and you have fired five crates at him.",
+          "Each crate weighs at least 20, about as much as the crate every Swarm run starts with. Nothing that comes out is only loot. All of it can be thrown.",
+          "A cracked wreck is still a wreck: it is lighter to sell, and just as heavy to hit somebody with."
+        ],
+        "technique": [
+          "The fan: with four pods and 1.2 rad the angles are -0.6, -0.2, 0.2 and 0.6. With one pod, use 0.",
+          "Spawn with the wreck's own velocity added, or a moving wreck will leave its cargo standing still in space."
+        ],
+        "bar": "Good: a player aims the second wreck. Generic: a ring of loot pops out of a chest.",
+        "traps": [
+          "Authored wrecks keep their own books (salvageSourceKey, persistenceOwner). Skipping them in step 2 is what stops free money.",
+          "Impact messages are reused. Read the normal before you spawn anything."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-SALVAGE-BY-HAND-BEAM-HALF",
@@ -32955,7 +33036,7 @@
     {
       "id": "SIM-HEIGHT-COMBAT-BLASTS",
       "board": "engine",
-      "title": "A blast expands above and below its centre",
+      "title": "A blast far below you stays below you",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -32971,7 +33052,6 @@
       "dependsOn": [],
       "files": [
         "src/systems/weapons.js",
-        "src/systems/fields.js",
         "test/height-combat-blasts.test.mjs"
       ],
       "tests": [
@@ -32980,9 +33060,9 @@
         "test/r2-rw-02.test.mjs",
         "test/mothlight.test.mjs"
       ],
-      "player": "I can use height and a bulkhead for cover, and a burst overhead can still catch me.",
-      "design": "Use full distance and direction for Adventure blast falloff, force and fields. Apply the effect’s existing cover policy to the actual 3D segment. Keep per-target attribution, damage caps and the planar Swarm math. No box or camera changes the radius.",
-      "check": "In height-combat-blasts.test.mjs compare equal slant distances and unequal heights. Include targets directly above, across cover, just outside the radius and across an authored volume boundary. Check finite force at the centre and the same explosion in Swarm.",
+      "player": "In Adventure you can dive under an explosion. What goes off a long way above or below no longer hurts you as if it were beside you.",
+      "design": "Guns, fields and the Rope already know about height. Two blasts still measure flat: a rocket that bursts 200 WU under your ship hits you as if it touched you. Both are in src/systems/weapons.js.\n1. splashFrom(host, projectile, { center, ... }), the onBody callback. Under const dist = Math.hypot(dx, dz); add\n   const dy = (body.pos.y || 0) - centerY;\n   const reach = dy ? Math.hypot(dist, dy) : dist;\n   and in the line for fall use reach in place of dist. Above the schedulePhysicalBlast call add const centerY = Number.isFinite(center.y) ? center.y : projectile.pos?.y || 0;\n2. Directly after the line for fall add if (!(fall > 0)) return; so a body out of reach gets no push, no damage and no message.\n3. _detonateVectorMine(mine, d, state), its onBody callback: the same three changes, with const mineY = mine.pos.y || 0;\n4. Leave nx and nz as they are. The push stays level. Leave schedulePhysicalBlast alone.\nWhere everything is at one height, dy is 0 and the old sum runs, so Swarm and every old recording give the same numbers to the last digit.",
+      "check": "npm test -- test/height-combat-blasts.test.mjs test/r2-rw-02.test.mjs\ntest/height-combat-blasts.test.mjs fires a real splash round the way test/r2-rw-02.test.mjs does. Radius R. A ship beside the burst at half R takes damage D. A ship straight below at the same distance takes the same D. A ship straight below at 1.5 R plus its own radius takes nothing, gets no impulse and sends no message. All at height 0: the same numbers as before the change.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. No replay should move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -32991,7 +33071,23 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "I can use height and a bulkhead for cover, and a burst overhead can still catch me."
+      "outcome": "I can use height and a bulkhead for cover, and a burst overhead can still catch me.",
+      "craft": {
+        "moment": "The rocket is coming and there is nowhere to go sideways. You push the nose down. It goes off over your head, the whole canopy turns white, and your ship does not even rock.",
+        "sparks": [
+          "This makes the dive a real dodge, the first thing in the game you can only do in the third person view. Say so in the receipt: it is the best short clip this row can give.",
+          "It cuts both ways. A mine dropped down a shaft waits for whoever follows you in, and the ship passing above never knows."
+        ],
+        "technique": [
+          "Slant distance is the straight line between two points with height counted: the square root of sideways squared plus height squared. Math.hypot does it."
+        ],
+        "bar": "Good: six changed lines and a test. Bad: a new blast module, a height setting, or a push that throws ships upward.",
+        "traps": [
+          "Keep the dy ? : form. Math.hypot with a third number, even 0, can change the last digit and move a recording.",
+          "The Bomb and impulse charges belong to the friend plan (.devshots/companion-1231/PLAN.md). Do not touch them."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "SIM-HEIGHT-COMBAT-ROPE",
@@ -34464,7 +34560,24 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "The swing is proved on a person before anything more is built on it.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "Robin is sitting at the desk with nobody explaining anything. They rope a crate, miss, swear, catch a Wasp, and the dead ship sticks to the crate. They lean forward. What their hands do in the ten seconds after that is the whole answer.",
+        "sparks": [
+          "Write down the first thing said out loud after the first burst, word for word. It is worth more than every number in this row.",
+          "Watch for a second lap. A player who takes one more lap than is safe has understood the game without being told."
+        ],
+        "technique": [
+          "First prove the path yourself in the packaged build: crate breaks a Wasp, the wreck sticks, F throws it, the burst stays in frame. Then hand it over and say nothing.",
+          "After a flat run, name the one moment that failed and change one number for it in src/data/haul.js. Offer the old and the new on the same opening."
+        ],
+        "bar": "Good: an honest answer with the move that explains it. Bad: a feature list, a recording with no person in it, or a yes inferred from a retry.",
+        "traps": [
+          "Only Robin can close this row. An agent never answers for them.",
+          "Do not boot the game again and again to be sure. One proved path, then ask."
+        ],
+        "level": "claude"
+      }
     },
     {"id":"FX-HAUL-IN-THE-HANDS","title":"On a pad you feel every ship slam on, and the burst is the biggest thump in the game","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-FOUNDRY-STEEL-NOT-BLUE","title":"The Foundry floor is cold steel again, not bright blue","domain":"FX","fullRowAt":"c0196beddb"},
