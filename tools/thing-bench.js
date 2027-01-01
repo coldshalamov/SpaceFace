@@ -1,6 +1,7 @@
 // node scripts/foundry-bench.mjs --page=thing-bench --out=... under game-lock.
 // For interactive use open /tools/thing-bench.html?opening=tare
 import * as T from 'three';
+import { armCount, gesture, movie } from './thing-motion.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModelTruthCensus } from '../src/data/modelTruth.js';
 import { VAULT_BY_SECTOR } from '../src/data/wreckVaults.js';
@@ -69,7 +70,7 @@ async function main() {
   };
   const names = Object.keys(stages);
   const heights = [230,150,54,10];
-  const armCount = n => [15,19,59,151,418,418,1202,3497,3497].filter(k=>n>k).length;
+
   const stage = el('stage'), height = el('height'), count = el('count');
   names.forEach(s => stage.add(new Option(s,s)));
   stage.value = 'whole';
@@ -79,23 +80,6 @@ async function main() {
     mouse = {x:W*((e.clientX-r.left)/r.width-.5),y:H*(.5-(e.clientY-r.top)/r.height)};
   };
   canvas.onpointerleave = () => { mouse = null; history = []; };
-  function gesture(t,h) {
-    const pace = 2.5 * ease((t-7)/1.7) * (1-ease((t-9.5)/1.6));
-    return {x:Math.min(236,h*1.06)*(Math.cos(t*.93+pace*2.6)*.81+.3),
-      y:Math.min(147,h*.64)*Math.sin(t*1.36+pace*3.4)};
-  }
-  function movie(t) {
-    if (t<1.5) return ['lamp',54,0,0,0,0];
-    if (t<4.5) return ['moths',54,Math.min(60,1+Math.floor(59*ease((t-1.8)/1.1))),0,t-1.5,0];
-    if (t<5.8) {
-      const u = (t-4.5)/1.3;
-      return ['flood',54+38*ease(u),60+Math.floor(9156*u*u),Math.floor(9*u),t-4.5,0];
-    }
-    if (t<10) return ['whole',92+138*ease((t-5.8)/1.85),9216,9,2,Math.min(1,(t-5.8)/1.9)];
-    const u = ease((t-10)/4.5);
-    const n = Math.round(12+9204*(1-u)**5);
-    return [n===12?'scrap':'fading',230-176*u,n,armCount(n),2,1];
-  }
   let draws = 0;
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   let query = null;
@@ -115,7 +99,8 @@ async function main() {
     }
     const hand = { x:pos.x/ppm,y:pos.y/ppm,vx:(pos.x-past.x)/ppm/dt,vy:(pos.y-past.y)/ppm/dt,
       nx:2*pos.x/W,ny:2*pos.y/H };
-    const input = { hand, hull:{x:0,y:0}, grains:n, arms, time:t, age, unfold,
+    const angle = Math.PI/2 + .34*Math.sin(t*.64);
+    const input = { hand, hull:{x:0,y:0,angle}, grains:n, arms, time:t, age, unfold,
       pxPerM:ppm, mood:mode, reach:[] };
     if (mode==='whole' && unfold===1) input.reach[4] = {x:51,y:-7};
     const share = thing.update(input,camera,W,H,look);
@@ -129,8 +114,8 @@ async function main() {
     renderer.clear();
     grade.draw(renderer,camera,target.texture,thing.body,light);
     if (light && (mode!=='flood' || age>.36)) {
-      drone.root.rotation.y = Math.PI/2 + .34*Math.sin(t*.64);
-      drone.update(t,thing.body.grade,.45*Math.sin(t*3),mode==='lamp');
+      drone.root.rotation.y = angle;
+      drone.update(t,thing.body.grade,.45*Math.sin(t*3),mode==='lamp',ppm);
       renderer.render(ship,camera);
     }
     const before = renderer.info.render.calls;
@@ -192,11 +177,11 @@ async function main() {
       gpuMs:timer && !gl.getParameter(timer.GPU_DISJOINT_EXT) ? gpu.sort((a,b)=>a-b)[gpu.length>>1] : null};
   }
   const clip = params.get('view')==='clip';
-  bench.order = clip ? Array.from({length:45},(_,i)=>i) :
-    ['oil','porcelain','deep','drawer','moths','flood','fed','scrap','friend','strip'];
+  bench.order = ['oil','porcelain','deep','drawer','moths','flood','fed','scrap','friend','strip'];
+  if (clip) bench.order.push(...Array.from({length:45},(_,i)=>i));
   bench.shoot = async name => {
     const shot = (file,c=canvas) => ({file:file+'.jpg',url:c.toDataURL('image/jpeg',.96)});
-    if (clip) return Array.from({length:10},(_,j)=>{
+    if (typeof name === 'number') return Array.from({length:10},(_,j)=>{
       const i = name*10+j;
       sequence(i/30);
       return shot(String(i).padStart(4,'0'));
@@ -215,7 +200,7 @@ async function main() {
     return [shot(name)];
   };
   if (scripted) {
-    if (!clip) await measure();
+    await measure();
     bench.programs = renderer.info.programs.length;
     bench.ready = true;
     return;
@@ -225,14 +210,21 @@ async function main() {
   el('compare').onclick = () => { stripCanvas.hidden = !stripCanvas.hidden; };
   stage.onchange = () => { play=null; count.value=stages[stage.value][0]; };
   height.onchange = el('look').onchange = () => { play=null; };
-  count.oninput = () => { play=null; stage.value=+count.value>320?'fading':+count.value?'fed':'lamp'; };
+  count.oninput = () => {
+    play = null;
+    const growth = ['fed','spent','companion','grown'].includes(stage.value);
+    const n = +count.value;
+    stage.value = !n ? 'lamp' : n <= 12 ? 'scrap' : !growth || n > 1280 ? 'fading'
+      : n <= 40 ? 'fed' : n <= 320 ? 'companion' : 'grown';
+  };
   function animate(now) {
     const t = now/1000, n = +count.value;
     if (!stripCanvas.hidden) tile(i++%40,t);
     if (play!==null) sequence(((now-play)/1000)%15,true);
     else {
       const mode = stage.value;
-      const arms = mode==='fading' ? armCount(n) : mode==='fed' ? Math.min(5,Math.ceil((n-12)/62)) : stages[mode][1];
+      const arms = mode==='fading' ? armCount(n) : mode==='companion'
+        ? Math.min(5,1+Math.floor((n-40)/56)) : stages[mode][1];
       show(t,mode,+height.value,n,arms,mode==='moths'?2.4:.6,1,el('look').selectedIndex,true);
     }
     el('read').value = thing.body.count+' / '+thing.body.tips.length+' arms';

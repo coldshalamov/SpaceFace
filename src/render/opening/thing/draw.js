@@ -23,7 +23,7 @@ const vertexShader = `
     vec2 axis = (t.xy - c.xy*t.w/c.w)*resolution*.5/c.w;
     float len = length(axis);
     vec2 along = axis/max(.00001,len);
-    widthPx = max(.82,len/12.);
+    widthPx = max(1.1,len/12.);
     vec2 offset = along*local.x*len*.5 + vec2(-along.y,along.x)*local.y*widthPx;
     c.xy += offset*2.*c.w/resolution;
     gl_Position = c;
@@ -61,10 +61,11 @@ const fragmentShader = `
     if(look==1.) reveal=.62+.36*facet.x;
     if(look==2.) reveal*=.52+.45*hall;
     vec3 pearl=mix(deep,nearLight,smoothstep(.1,.8,tide+facet.x*.24));
-    float rim=smoothstep(.42,.88,local.y+max(0.,abs(local.x)-.65)*2.);
-    float shine=clamp(.07+.14*tide+.36*hall+rim*.72,0.,1.);
+    float rim=smoothstep(.12,.64,local.y+max(0.,abs(local.x)-.65)*2.);
+    float shine=clamp(.08+.28*tide+.53*hall+rim*.85,0.,1.);
+    if(look==0.) reveal=smoothstep(.22,.79,reveal)*.91+.09;
     vec3 c=mix(ink,pearl,shine*reveal);
-    c=mix(c,lip,smoothstep(.84,.99,reveal)*rim);
+    c=mix(c,lip,smoothstep(.89,1.,reveal)*rim*.64);
     vec3 friendLight=mix(vec3(63.,208.,255.),vec3(140.,123.,255.),work)/255.;
     c=mix(c,friendLight*(.38+.62*reveal)+.2*rim,blue);
     if(facet.y>1.5) c=vec3(1.,.75,.14);
@@ -96,8 +97,8 @@ export function createThing() {
     update(input, camera, width, height, look = 0) {
       shape(body, input);
       const { hand, mood } = input;
-      const share = mood === 'companion' || mood === 'fed' || mood === 'working'
-        ? smoothstep((body.count - 120) / 200) : 0;
+      const share = ['companion','fed','working','grown'].includes(mood)
+        ? smoothstep((body.count - 120) / 200) * (1 - smoothstep((body.count - 320) / 160)) : 0;
       u.fade.value = 1 - share;
       mesh.visible = share < 1;
       u.resolution.value.set(width, height);

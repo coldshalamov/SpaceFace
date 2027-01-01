@@ -148,8 +148,9 @@ export function shape(b, input) {
   const { grains, arms: n, hand, hull, time, pxPerM: ppm, mood, age = time, unfold = 1 } = input;
   const flood = mood === 'flood';
   const swarm = mood === 'moths';
-  const small = flood || swarm ? 0 : 1 - ease((grains - 151) / 159);
   const blue = ['fed', 'spent', 'working', 'companion', 'grown'].includes(mood);
+  const small = flood || swarm ? 0 : blue ? 1 - ease((grains - 320) / 960)
+    : 1 - ease((grains - 151) / 159);
   b.count = Math.min(MAX, Math.max(0, grains | 0));
   b.tips.length = 0;
   b.dim = 0;
@@ -175,6 +176,7 @@ export function shape(b, input) {
   const slack = mood === 'working' ? .38 : mood === 'afraid' ? 1.6 : 1;
   const twist = sin(breath * .36), turn = cos(breath * .36);
   const beam = Math.atan2(hull.y - hand.y, hull.x - hand.x);
+  const caHull = cos(hull.angle ?? Math.PI/2), saHull = sin(hull.angle ?? Math.PI/2);
   for (let i = 0; i < b.count; i++) {
     // Prefixes are distributed over all nine arms. Shedding grains never
     // renumbers the ones that remain.
@@ -229,6 +231,19 @@ export function shape(b, input) {
       tx = mix(cos(beam), tx, settle);
       ty = mix(sin(beam), ty, settle);
       length = mix(12 / ppm, length, settle);
+    }
+    // Make a cradle around the tin. Leave a narrow dark gap even when
+    // the drone is barely twenty pixels long.
+    if (small < 1 && !flood && j >= 0 && i >= count) {
+      const dx = x - hull.x, dy = y - hull.y;
+      const along = (dx*caHull + dy*saHull) / 4.6;
+      const across = (dy*caHull - dx*saHull) / 2.7;
+      const radius = along*along + across*across;
+      if (radius < 1 && radius > .000001) {
+        const push = mix(1 / sqrt(radius), 1, small);
+        x = hull.x + dx*push;
+        y = hull.y + dy*push;
+      }
     }
     if (i === 6) {
       x = hand.x + 8 / ppm;

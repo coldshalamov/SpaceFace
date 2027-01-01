@@ -108,16 +108,34 @@ export function fitDrawer(model, number = '612') {
   anchor.add(lamp);
   const bezel = new T.Mesh(new T.CylinderGeometry(.294,.266,.19,24),
     new T.MeshStandardMaterial({color:iron,metalness:.6}));
-  const glass = new T.Mesh(new T.CircleGeometry(.237,48,.61,6.12),
+  const glass = new T.Mesh(new T.CircleGeometry(.237,48,4.27,6.12),
     new T.MeshBasicMaterial({color:0xa9e4ff,toneMapped:false}));
   glass.rotation.x = -Math.PI/2;
   glass.position.y = .097;
   lamp.add(bezel,glass);
+  // Cold glass is a real lamp. The splinters never borrow its additive halo.
+  const bulb = document.createElement('canvas');
+  bulb.width = bulb.height = 64;
+  const lens = bulb.getContext('2d');
+  const falloff = lens.createRadialGradient(32,32,0,32,32,32);
+  falloff.addColorStop(0,'#edfcff');
+  falloff.addColorStop(.14,'#a9e4ffea');
+  falloff.addColorStop(.36,'#6bbaff52');
+  falloff.addColorStop(1,'#318aff00');
+  lens.fillStyle = falloff;
+  lens.fillRect(0,0,64,64);
+  const map = new T.CanvasTexture(bulb);
+  map.colorSpace = T.SRGBColorSpace;
+  const pool = new T.Sprite(new T.SpriteMaterial({map, blending:T.AdditiveBlending,
+    depthWrite:false, toneMapped:false}));
+  pool.position.y = .105;
+  lamp.add(pool);
   const drum = model.getObjectByName('MOTION_DRONE_DRUM');
   const orange = new T.Color(0xc4501b), spent = new T.Color(0x6e7073);
   return {
     root, lamp, drum,
-    update(time, pressure, tilt = 0, drilling = false) {
+    update(time, pressure, tilt = 0, drilling = false, pxPerM = 14) {
+      pool.scale.setScalar(Math.max(1.2, 20 / pxPerM));
       lamp.rotation.z = Math.min(1,Math.max(-1,tilt)) * Math.PI/6;
       if (drum) drum.rotation.x = drilling ? time * 7 : 0;
       for (const m of paint) m.color.copy(orange).lerp(spent,pressure*.88);
@@ -125,6 +143,10 @@ export function fitDrawer(model, number = '612') {
     dispose() {
       const owned = new Set();
       root.traverse(m => {
+        if (m === pool) {
+          owned.add(pool.material);
+          owned.add(map);
+        }
         if (!m.isMesh) return;
         owned.add(m.geometry);
         owned.add(m.material);
