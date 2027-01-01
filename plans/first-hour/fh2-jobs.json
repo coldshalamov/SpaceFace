@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"own-metal-pays","scope":"foundation","direction":"Enemies become metal and metal becomes your next ship.","parts":["PLAY-OWN-METAL-PAYS"]},
     {"id":"area6-handheld-fit","scope":"foundation","direction":"The Swarm screens look made for a small handheld.","parts":["PLAY-HANDHELD-FIT"]},
     {"id":"adventure-first-docks","scope":"foundation","direction":"The first three docks: a pod you could steal, one job that asks for three, and one voice each time.","parts":["CONTENT-ORLA-POD-PAYS","CONTENT-BRING-THREE-FIELD","PLAY-FIRST-BOARD-ONE-JOB"]},
     {"id":"swarm-three-levels","scope":"foundation","direction":"Swarm as Robin asked on 30 December: three levels that feel like Archero stages in a Left 4 Dead building. You die, buy, and go back in. Level one is The Last Train Out.","parts":["DIRECT-LAST-TRAIN-SWITCH-ON","CONTENT-LAST-TRAIN-CASTS","SIM-LAST-TRAIN-PARTS","CONTENT-LAST-TRAIN-THE-CHARGE","CONTENT-LAST-TRAIN-VERMIN","PLAY-LAST-TRAIN-LET-HER-GO","PLAY-LAST-TRAIN-SAFE-ROOMS","CONTENT-LAST-TRAIN-DARK-SIDE","PLAY-LAST-TRAIN-BELL-AND-WING","PLAY-LAST-TRAIN-RIDE","PLAY-LAST-TRAIN-REMEMBERS","CONTENT-SWARM-LEVEL-TWO","CONTENT-SWARM-LEVEL-THREE"]},
@@ -10281,36 +10282,31 @@
     {
       "id": "CONTENT-PEOPLE-RETURN",
       "board": "design",
-      "title": "The people you met remember, and KAEL calls back",
+      "title": "KAEL calls back, and the people at Helios know how far the story has come",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 72,
       "seat": "astra-high",
-      "budgetMin": 100,
+      "budgetMin": 70,
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "CONTENT-BRIEFS-IN-VERBS",
-        "SIM-CAST-NOTICES"
-      ],
+      "dependsOn": [],
       "files": [
-        "src/data/narrative.js",
-        "src/data/barks.js",
-        "src/story/campaign47a/embodiedDialogue.js",
-        "src/data/stationResidents.js"
+        "src/data/cast/kael.js",
+        "src/data/cast/kessler.js",
+        "src/data/cast/helios_dockmaster.js",
+        "src/systems/castNotices.js",
+        "test/cast-calls.test.mjs"
       ],
       "tests": [
-        "test/b0-one-verb.test.mjs",
-        "test/new-game-plus.test.mjs",
-        "test/distress-bark.test.mjs",
-        "test/foundry-works.test.mjs"
+        "test/b0-one-verb.test.mjs"
       ],
-      "player": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit.",
-      "design": "KAEL is the one friend and the emotional hook of the opening and never appears again (src/data/narrative.js:44). Named contacts speak from registers of six lines (src/data/barks.js:1589-1601), so a second visit repeats the first, and one person is described in five files (Kessler: stationResidents.js, narrative.js, embodiedDialogue.js CONTACT_CARDS, barks.js, CHARACTER_INTERRUPTS). Build. 1. One sheet per named character in src/data/stationResidents.js (who they are, what they want, their register, their portrait); the other four files read it. 2. State-keyed lines: for Kessler, KAEL, the Helios dockmaster and the first fence, one line per story beat reached, chosen before any register line; a line is not reused within a visit. 3. KAEL's arc in three calls: after the first relic ('You found one. Don't weigh it at a station.', spoken by SIM-CAST-NOTICES as KAEL relics line 0, not written here); the Scale 4 warning, said once on the first undock after the `scale_4` step: 'Your ship weighed in too. Don't stop on plates.' (it is the customs scale in play; plans/first-hour/briefs/dir.47a-books-0-3.md); and the Book 3 meeting at the Ceres Refinery bar (`station_ceres`) where the pilot learns what happened to the last crew, with KAEL's three lines in order: 'Five crew. Boarded at Waypoint 9. The ship came home.' / 'They hauled for the Quiet. Nobody tells you that.' / 'I held her berth fourteen months. Nobody asked why.' (plans/first-hour/briefs/dir.cast-sheets.md section 2). KAEL's lines use sender `KAEL` and category `personal`, so they share the cast face. 4. The seven encounter characters (Morrow, Vesper, Bracket, Ravel, Solstice, Rubric, Ruckus) each get one line that ties them to the weight conspiracy. Lines follow the voice in build_map.md; character recipe: docs/BUILD_RECIPES.md world recipe 3.\nDirector 21 Dec (plans/first-hour/briefs/dir.cast-sheets.md): the people-notice-what-you-did half of this row is now group `cast-sheets`. The six deeds and every per-person deed line (first kill in Helios, first fine, first relic, first claim) live in src/data/cast/ and SIM-CAST-NOTICES speaks them; do not write them here. The Helios dockmaster's \"That's your rock lit up. Keep it that way.\" is `helios_dockmaster` claims line 0 there, spoken on the next undock from Helios after the claim; do not write it a second time. This row keeps the story beats, the Scale 4 warning and the Book 3 meeting.",
-      "check": "own-tree: the bark and resident tests the inserter lists; npm run -s check:player-facing-labels.",
+      "player": "After Kessler's crate goes over the scale, KAEL calls: \"Your ship weighed in too. Don't stop on plates.\" Much later he is at the bar in Ceres, and he tells you what happened to the last crew. He says the worst of it over the radio, once you have left.",
+      "design": "The cast sheets in src/data/cast/ and src/systems/castNotices.js landed. Each person already comments on your deeds. This adds the other half: a few lines that wait for the story to reach a place, each said once in a life.\n1. A person's file may carry calls: an array of { id, on, stationId, when, lines }. on is 'undock' or 'dock'. when is { step: 'scale_4' } (that step has a receipt in state.story.campaign47a.receipts) or { book: 3 } (state.story.beatIndex is at least 3).\n2. src/data/cast/kael.js gets three:\n  { id: 'scale_4', on: 'undock', stationId: null, when: { step: 'scale_4' }, lines: [\"Your ship weighed in too. Don't stop on plates.\"] }\n  { id: 'ceres_bar', on: 'dock', stationId: 'station_ceres', when: { book: 3 }, lines: [\"Five crew. Boarded at Waypoint 9. The ship came home.\"] }\n  { id: 'ceres_radio', on: 'undock', stationId: 'station_ceres', when: { call: 'ceres_bar' }, lines: [\"They hauled for the Quiet. Nobody tells you that.\", \"I held her berth fourteen months. Nobody asked why.\"] }\n  when: { call: id } means that person's call with that id has been said.\n3. src/data/cast/helios_dockmaster.js gets one: { id: 'berth', on: 'undock', stationId: 'station_helios', when: { book: 2 }, lines: [\"Berth fourteen. The last crew left from there, too.\"] }\n4. src/data/cast/kessler.js gets five, all on 'dock' at 'station_helios', ids 'book_1' to 'book_5', when { book: 1 } to { book: 5 }:\n  1: \"You brought it back. Most don't. I weighed it twice.\"\n  2: \"Tethys says my crate was heavy. Crates don't gain weight.\"\n  3: \"Somebody moved my chair. Nineteen years, same chair.\"\n  4: \"They sent a man to check my scale. He checked me.\"\n  5: \"I kept a copy. Thumb twice. Nobody's asked for it yet.\"\n  Only the line of the highest book reached is said; the ones below it count as said.\n5. src/systems/castNotices.js. Add a pure exported function pickCastCall(person, moment, state, said) that returns the call to make or null: on and stationId must match, when must hold, and said[id] must not be true. For several that hold, take the last in the array and mark the earlier ones of the same 'on' and 'when.book' kind as said.\n  In the dock:docked listener and in the dock:undocked listener, for each person, a call goes first and replaces that person's notice for this dock. On an undock push the lines to this._queue with sender, category 'personal', persist false: the first at person.delayS, each next one 9 s later. On a dock, a bar person's line becomes their pending line, exactly as notices do; KAEL has no bar card, so emit his one line as comms:popup { id, sender: 'KAEL', text, category: 'personal', ttl: 10 }.\n  Remember calls in missions.castSeen[person.key].calls = { [id]: true }. It is a new optional field on a saved record: an older save has none. No migration.\nOut of this job on purpose: a shared sheet for every contact (done), and lore lines for the seven encounter characters (nobody would notice).",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cast/kael.js,src/data/cast/kessler.js,src/data/cast/helios_dockmaster.js,src/systems/castNotices.js,test/cast-calls.test.mjs -- node --test test/cast-calls.test.mjs test/cast-notices.test.mjs test/cast-lines.test.mjs\ntest/cast-calls.test.mjs: with no receipt KAEL is silent; with a scale_4 receipt he speaks once on the next undock and never again, also after the saved record is copied and loaded; at book 3 docking at station_ceres gives one line, and the undock gives two lines 9 s apart; a pilot who reaches book 4 without docking at Helios hears only Kessler's fourth line; a person with a call and a fresh deed says the call and keeps the deed for next time.\nnpm run -s check:player-facing-labels",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -10321,7 +10317,29 @@
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.cast-sheets.md (section 6, Changes to existing rows).",
         "Row edit 21 Dec: KAEL's second call moved to the Scale 4 crate read by plans/first-hour/briefs/dir.47a-books-0-3.md (Changes to existing rows)."
       ],
-      "outcome": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit."
+      "outcome": "KAEL, who handed over the ship, calls after your first strange find and meets you in Book 3. Kessler has a new line every time the story moves. Nobody repeats themselves inside one visit.",
+      "craft": {
+        "moment": "You find KAEL at the end of the bar in Ceres, the one man who was kind to you, and all he manages is: \"Five crew. Boarded at Waypoint 9. The ship came home.\" You leave. Twenty-five seconds out, in the dark, with the station shrinking behind you, the radio clicks: \"They hauled for the Quiet. Nobody tells you that.\" And then the one that costs him: \"I held her berth fourteen months. Nobody asked why.\"",
+        "sparks": [
+          "The gap is the acting. He cannot say it to your face, so the game makes him wait until you are gone.",
+          "Kessler never says he is frightened. His chair moved. That is enough."
+        ],
+        "technique": [
+          "Write pickCastCall first, with its tests. It touches nothing but its arguments.",
+          "The world does not step while the ship is docked, so a queued line only plays after the undock. That is why the bar line is one line and the radio has two.",
+          "Use the exact words above. Do not add greetings, names or explanations."
+        ],
+        "bar": [
+          "Each call is heard once in a life, in the right place, and never two people at once from this system.",
+          "With an old save nobody repeats a line they had already said."
+        ],
+        "traps": [
+          "this._seen() creates everybody's record the first time. Read and write calls on that record, not on a new one.",
+          "castPendingLine feeds the bar. A call that is a bar line must go through the same pending field or it is never shown.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "CONTENT-HELIOS-WANTS",
@@ -11758,21 +11776,20 @@
     {
       "id": "CONTENT-WORKS-FEED-SHIPS",
       "board": "engine",
-      "title": "Metal your own claim made takes a third off the price",
+      "title": "The game knows which metal your own claim made",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
       "priority": 74,
       "seat": "astra-high",
-      "budgetMin": 110,
+      "budgetMin": 75,
       "parallelSafe": true,
       "movesReplays": true,
       "serialOn": [
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-MID-SHELF-STOCK",
         "SIM-YARD-HAUL-LANDS"
       ],
       "files": [
@@ -11781,18 +11798,16 @@
         "src/data/ships.js",
         "src/systems/yardParts.js",
         "src/systems/asteroidSites.js",
-        "src/systems/ships.js",
         "test/parts-bill.test.mjs"
       ],
       "tests": [
         "test/asteroid-sites.test.mjs",
-        "test/ship-stats.test.mjs",
         "test/night-l07.test.mjs",
         "test/save-migration-chain.test.mjs"
       ],
-      "player": "Drag wrecks to your rock, melt them, and the metal pays for part of your next fitting or ship: the Wasp drops from 28,000 to 18,667.",
-      "design": "This is why a claim is worth having. Full price stays open to everyone; nothing is locked by this except the six prizes in step 2. The card that shows it is PLAY-PARTS-BILL-CARD; here the purchase itself charges the lower price and says so.\n1. New src/data/partsBills.js, pure. partsBillOf(def, price) returns def.partsBill when the row has one; else, for a module of size M or L or a hull whose catalogue price is above 28,000, { cmdty_refined_metals: Math.min(120, Math.round(def.price / 700)) }; else null. partsQuote(def, price, own) with own = { [goodId]: whole units } returns { fullCr: price, reducedCr: def.partsOnly ? def.yardFee : Math.round(price * 2 / 3), partsOnly, needs: [{ goodId, qty, have }], complete, payableCr }. payableCr is reducedCr when complete, else fullCr, and null for a partsOnly row that is short.\n2. Data. src/data/modules.js: partsBill { cmdty_refined_metals: n } with n 20 on mod_winch_hd (14,000 becomes 9,333), 26 on mod_pinball_rush (18,000 becomes 12,000), 34 on mod_pds_servo_s (23,000 becomes 15,333). src/data/ships.js: 40 on ship_wasp (28,000 becomes 18,667). The six prizes get partsOnly: true, yardFee and partsBill from the table in plans/first-hour/briefs/dir.yard-ladder.md section 2: mod_massline_spool_l, mod_battering_ram_s, mod_transverse_snare_m, mod_storm_carom, mod_cloak_mk2, mod_fire_lance_s_mk2; their price stays as the resale value. No hull is partsOnly yet; the three dream hulls use the same three field names. SIM-YARD-GANTRY adds the Gantry test for partsOnly rows.\n3. Only metal your claims made counts. src/systems/asteroidSites.js, _tickSite: at the two loops over res.produced (the Smelter's after stepContinuousRecipe, and the one after the sm_fabricator and sm_deep_synthesizer stepFabricator), before the receipt call, add the landed quantity to site.partsMade[goodId]. Do not count in _acceptProductionReceipt: it stops accepting once a claim is producing. Winch loads, Drill ore, link transfers and return goods are not counted. At the end of _tickSite lower partsMade[goodId] to the stock the claim holds of it (site.exportBuffer plus every site.laneStores[].store), so metal that was sold or used is gone from the count. partsMade is on the site record, which is saved whole; absent means zero, so no migration.\n4. New src/systems/yardParts.js: ownParts(state) sums over anchored claims the whole units of min(partsMade, stock) per good, a pure read. spendOwnParts(host, bill) takes the bill from those claims in state.sites.order, from exportBuffer first and then the lane stores, lowers partsMade by the same amounts and returns false, taking nothing, when the bill is not covered. asteroidSites exposes it as spendOwnParts(bill). The metal comes straight from the claim, wherever it is, with no fee: the price on the card is the price paid.\n5. src/systems/ships.js, buyModule and buyShip, outside Swarm and not for a grant: after price is known, const quote = partsQuote(def, price, ownParts(this.state)). First, a partsOnly row that is short is refused with reason 'parts_short': when the hold carries enough of the first missing good, \"That's dock metal. Bring your own.\"; otherwise \"Short {n} {good}. The yard knows where to find it.\" Then compare the credits with quote.payableCr. expectedPrice is accepted when it equals quote.fullCr or quote.payableCr; buyShip has no such check yet, so give it buyModule's, and let the ui:buyShip listener, which passes defId only, pass expectedPrice too. Take the metal exactly where the credits are charged today, which in buyModule is after the fit has succeeded, so a refused fit costs nothing: when quote.complete, this._registry.get('asteroidSites').spendOwnParts(quote's bill), charge payableCr, and emit the toast \"Your metal took {fullCr - reducedCr} cr off.\" (kind good, ttl 5).\n6. A resale refunds what was paid in credits, as today.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/partsBills.js,src/data/modules.js,src/data/ships.js,src/systems/yardParts.js,src/systems/asteroidSites.js,src/systems/ships.js,test/parts-bill.test.mjs -- node --test test/parts-bill.test.mjs test/asteroid-sites.test.mjs test/ship-stats.test.mjs test/night-l07.test.mjs test/save-migration-chain.test.mjs\ntest/parts-bill.test.mjs, through the live site step and the live ui:buyModule and ui:buyShip events: two batches in a row at a Smelter both add to partsMade; Scrap Metal from the Winch and metal placed by hand do not; with 40 made and held the Wasp costs 18,667 and the claim is 40 lighter; with 39 it costs 28,000 and the metal is untouched; with 40 bought at a market and none made it costs 28,000; metal split over two claims counts together; selling the metal by courier lowers the count; a fit the ship refuses leaves the metal and the credits alone; mod_cloak_mk2 with nothing refuses with \"Short 10 Microchips. The yard knows where to find it.\"; a save from before this job loads with no partsMade and full prices.\nnode scripts/test-kit/own-tree.mjs --own=src/data/partsBills.js,src/data/modules.js,src/data/ships.js,src/systems/yardParts.js,src/systems/asteroidSites.js,src/systems/ships.js,test/parts-bill.test.mjs -- npm run -s check:sim:quick. Name every moved replay in the receipt; the lead re-records.",
+      "player": "Drag wrecks to your rock and melt them, and the metal is yours in a way bought metal is not. The next job spends it: a Shiv falls from 28,000 to 18,667.",
+      "design": "This is why a claim is worth having. Full price stays open to everyone; nothing is locked by this except the six prizes in step 2. This job counts the metal and quotes the price. PLAY-OWN-METAL-PAYS makes the purchase charge it and PLAY-PARTS-BILL-CARD shows it.\n1. New src/data/partsBills.js, pure. partsBillOf(def, price) returns def.partsBill when the row has one; else, for a module of size M or L or a hull whose catalogue price is above 28,000, { cmdty_refined_metals: Math.min(120, Math.round(def.price / 700)) }; else null. partsQuote(def, price, own) with own = { [goodId]: whole units } returns { fullCr: price, reducedCr: def.partsOnly ? def.yardFee : Math.round(price * 2 / 3), partsOnly, needs: [{ goodId, qty, have }], complete, payableCr }. payableCr is reducedCr when complete, else fullCr, and null for a partsOnly row that is short.\n2. Data. src/data/modules.js: partsBill { cmdty_refined_metals: n } with n 17 on mod_winch_hd (12,000 becomes 8,000), 17 on mod_pinball_rush (12,000 becomes 8,000), 48 on mod_pds_servo_s (34,000 becomes 22,667). src/data/ships.js: 40 on ship_wasp, the hull called Shiv (28,000 becomes 18,667). The six prizes get partsOnly: true, yardFee and partsBill from the table in plans/first-hour/briefs/dir.yard-ladder.md section 2: mod_massline_spool_l, mod_battering_ram_s, mod_transverse_snare_m, mod_storm_carom, mod_cloak_mk2, mod_fire_lance_s_mk2; their price stays as the resale value. No hull is partsOnly yet; the three dream hulls use the same three field names. SIM-YARD-GANTRY adds the Gantry test for partsOnly rows.\n3. Only metal your claims made counts. src/systems/asteroidSites.js, _tickSite: at the two loops over res.produced (:3830, the Smelter's after stepContinuousRecipe, and :3881, after the stepFabricator of sm_fabricator and sm_deep_synthesizer), before the receipt call, add the landed quantity to site.partsMade[goodId]. Do not count in _acceptProductionReceipt: it stops accepting once a claim is producing. Winch loads, Drill ore, link transfers and return goods are not counted. At the end of _tickSite lower partsMade[goodId] to the stock the claim holds of it (site.exportBuffer plus every site.laneStores[].store), so metal that was sold or used is gone from the count. partsMade is on the site record, which is saved whole; absent means zero, so no migration.\n4. New src/systems/yardParts.js: ownParts(state) sums over anchored claims the whole units of min(partsMade, stock) per good, a pure read. spendOwnParts(host, bill) takes the bill from those claims in state.sites.order, from exportBuffer first and then the lane stores, lowers partsMade by the same amounts and returns false, taking nothing, when the bill is not covered. asteroidSites exposes it as spendOwnParts(bill). The metal comes straight from the claim, wherever it is, with no fee: the price on the card is the price paid.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/partsBills.js,src/data/modules.js,src/data/ships.js,src/systems/yardParts.js,src/systems/asteroidSites.js,test/parts-bill.test.mjs -- node --test test/parts-bill.test.mjs test/asteroid-sites.test.mjs test/night-l07.test.mjs test/save-migration-chain.test.mjs\ntest/parts-bill.test.mjs, through the live site step: two batches in a row at a Smelter both add to partsMade; Scrap Metal from the Winch and metal placed by hand do not; selling the metal by courier lowers the count; metal split over two claims is added up by ownParts; spendOwnParts with 40 made and held leaves the claim 40 lighter, and with 39 takes nothing and returns false; partsQuote for the Shiv gives 18,667 with 40 and 28,000 with 39; a save from before this job loads with no partsMade.\nThen npm run -s check:sim:quick; name a moved replay in the receipt.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
@@ -11803,7 +11818,28 @@
         "Row edit 21 Dec: changed by docs/worldbuilding/sheets/ships/hull-sheets.md section 7 (Changes to existing rows).",
         "Row edit 21 Dec: changed by plans/first-hour/briefs/dir.yard-ladder.md section 7 (Changes to existing rows)."
       ],
-      "outcome": "The best fittings and the big hulls take parts as well as credits. A yard that smelts plate and winds coil cuts their price by a third and is the only source of a few. The claim is how a pilot affords the ship they want."
+      "outcome": "The best fittings and the big hulls take parts as well as credits. A yard that smelts plate and winds coil cuts their price by a third and is the only source of a few. The claim is how a pilot affords the ship they want.",
+      "craft": {
+        "moment": "The Smelter on your rock swallows the third raider of the night. Somewhere a number goes up that only counts metal you made from people who tried to kill you.",
+        "sparks": [
+          "Bought metal does not count, and that is the point: this is not trading, it is turning enemies into a ship.",
+          "Forty metal is about what an evening of hauling leaves behind. The price of a hull is measured in fights."
+        ],
+        "technique": [
+          "Do partsBills.js first. It is pure sums, and its tests need no game.",
+          "Count at the two places where the goods have just landed (the loops over res.produced). Never count at the receipt: it stops being accepted once a claim is running.",
+          "Lower the count to what is really in stock at the end of every _tickSite. That one line handles selling, launching and using the metal up."
+        ],
+        "bar": [
+          "Metal from the Winch, from a market or from another claim's link never counts as made.",
+          "An old save loads, and every price is the full price."
+        ],
+        "traps": [
+          "A claim ticks even while the pilot is away. Keep the added work to one addition per produced good and one pass over partsMade.",
+          "The saved site record is checked field by field on load. Read how exportBuffer is normalised (:692) and treat partsMade the same way, or it is dropped."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "FX-YARD-IS-A-PLACE",
@@ -32110,7 +32146,7 @@
     {
       "id": "CONTENT-MID-SHELF-RECEIPTS",
       "board": "design",
-      "title": "The dock and the sale receipt say what the money is for",
+      "title": "Every dock and every sale ends with what is left to your next ship",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -32122,8 +32158,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-MID-SHELF-GOAL",
-        "PLAY-PARTS-BILL-CARD"
+        "PLAY-OWN-METAL-PAYS"
       ],
       "files": [
         "src/ui/dockArrival.js",
@@ -32136,8 +32171,8 @@
         "test/pb-wire-trade.test.mjs",
         "test/pb-trade-residue.test.mjs"
       ],
-      "player": "Mark something to save for, and every dock and every sale ends with what is left: 'For the Wasp: 6,200 cr and 11 metal to go.'",
-      "design": "1. src/ui/dockArrival.js, buildDockArrival: when state.player.shopGoal is set, put one goal line in the lines array directly after action.label; that array is cut to seven, so a line at the end would vanish on a busy dock. src/ui/station/tradeReceipt.js, tradeClearedReceipt: for side 'sell' the receipt's detail ends with the same sentence. Build it in one exported function in dockArrival.js, goalToGoLine(state), and import it in the receipt.\n2. The words, in this order of test. Price is the Helios offer when docked at Helios (stationShopOffer), else the catalogue price; quote = partsQuote(def, price, ownParts(state)). No bill, or no anchored claim: \"For the {name}: {price - credits} cr to go.\", or \"For the {name}: in reach.\" A bill still filling: the money is reducedCr minus the credits, and the metal is what is short: \"For the Wasp: 6,200 cr and 11 metal to go.\"; with the money already there, \"For the Wasp: 11 metal to go.\" A complete bill: \"For the Wasp: 6,200 cr. The metal's ready.\"; both there, \"For the Wasp: in reach.\" Numbers through toLocaleString('en-US').\n3. The line reads, it never writes. No new currency and no change to any earning rate.",
+      "player": "You marked the Shiv. From then on every dock and every sale ends with it: \"For the Shiv: 6,200 cr and 11 metal to go.\"",
+      "design": "1. src/ui/dockArrival.js, buildDockArrival: when state.player.shopGoal is set, put one goal line in the lines array directly after action.label; that array is cut to seven, so a line at the end would vanish on a busy dock. src/ui/station/tradeReceipt.js, tradeClearedReceipt: for side 'sell' the receipt's detail ends with the same sentence. Build it in one exported function in dockArrival.js, goalToGoLine(state), and import it in the receipt.\n2. The words, in this order of test. Price is the Helios offer when docked at Helios (stationShopOffer), else the catalogue price; quote = partsQuote(def, price, ownParts(state)). No bill, or no anchored claim: \"For the {name}: {price - credits} cr to go.\", or \"For the {name}: in reach.\" A bill still filling: the money is reducedCr minus the credits, and the metal is what is short: \"For the Shiv: 6,200 cr and 11 metal to go.\"; with the money already there, \"For the Shiv: 11 metal to go.\" A complete bill: \"For the Shiv: 6,200 cr. The metal's ready.\"; both there, \"For the Shiv: in reach.\" Numbers through toLocaleString('en-US').\n3. The line reads, it never writes. No new currency and no change to any earning rate.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/dockArrival.js,src/ui/station/tradeReceipt.js,test/shop-goal.test.mjs -- node --test test/shop-goal.test.mjs test/long-berth-445.test.mjs test/pb-wire-trade.test.mjs\nAdd to test/shop-goal.test.mjs: each of the six sentences above from a real state, and that the arrival card and the sale receipt print the same one; no goal prints nothing.\nLook: node scripts/ui-bench.mjs --shot=station-dock,station-market and open both PNGs.",
       "deletes": [],
       "firmness": "direct",
@@ -32147,7 +32182,29 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "With a goal set, every dock shows 'Heavy-Duty Winch: 3,400 to go' and a sale receipt ends 'For the Heavy-Duty Winch: 3,400 to go.'"
+      "outcome": "With a goal set, every dock shows 'Heavy-Duty Winch: 3,400 to go' and a sale receipt ends 'For the Heavy-Duty Winch: 3,400 to go.'",
+      "craft": {
+        "moment": "You sell a hold of scrap you nearly died for. Under the total, in the same small print as the fees: \"For the Shiv: 6,200 cr and 11 metal to go.\" The number is smaller than last time. One more run.",
+        "sparks": [
+          "It is a tally scratched on a wall, not a progress bar. Words only.",
+          "When it says \"in reach\", the next thing the player does should be the shipyard. Nothing else on that screen needs to shout."
+        ],
+        "technique": [
+          "Write goalToGoLine(state) first, as one function with its six sentences and a test for each.",
+          "In src/ui/dockArrival.js the lines are built at :644 as one array that starts with action.label. Put the goal line second.",
+          "In src/ui/station/tradeReceipt.js the sell branch builds detail in several returns. Add the sentence once at the end, for side 'sell' only."
+        ],
+        "bar": [
+          "The dock card and the sale receipt print the same sentence, letter for letter.",
+          "With nothing marked, neither shows anything."
+        ],
+        "traps": [
+          "The dock list is cut to seven lines. At the end of the array the sentence vanishes on a busy dock.",
+          "The name comes from the catalogue row (def.name). The hull with the id ship_wasp is called Shiv.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "any"
+      }
     },
     {
       "id": "SIM-HEIGHT-COMBAT-SHOTS",
@@ -36804,7 +36861,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-WORKS-FEED-SHIPS"
+        "PLAY-OWN-METAL-PAYS"
       ],
       "files": [
         "src/data/partsBills.js",
@@ -36816,9 +36873,9 @@
         "test/r2-crt-03.test.mjs",
         "test/ship-stats.test.mjs"
       ],
-      "player": "Every fitting and hull that takes metal says so beside its price: 28,000 cr. 18,667 with 40 of your metal. You have 12.",
+      "player": "The Shiv's card says: 28,000 cr. Under it: \"18,667 with 40 of your metal. You have 12.\" Twenty-eight more. You know where they fly.",
       "design": "1. src/data/partsBills.js, add partsBillLine(quote, nameOf), pure. One good, short: \"18,667 with 40 of your metal. You have 12.\" One good, complete: \"18,667 with your metal. It's ready.\" Refined Metals is written \"metal\"; any other single good uses its name in lower case. partsOnly: \"Yard only. 48,000 cr and 10 Microchips, 8 Polymers, 4 Control Units.\" and, when short, \" Short 10 Microchips.\" for the first good that is short. No bill: ''.\n2. src/ui/station/screens/shipworks.js: where a rack item and a hull card print their price from stationShopOffer, build partsQuote(def, price, ownParts(ctx.state)) once and print fullCr as today with partsBillLine on the line under it, in the card's existing small text style and the body ink; when complete that line is #ffb45e. The price the pilot can pay today is always the first number. A pilot with no anchored claim sees no second line on ordinary rows, so the first hours stay clean; partsOnly rows always show theirs.\n3. The Buy button and its confirmation use quote.payableCr: the button reads the reduced price when the bill is complete, the confirmation adds \"and 40 of your metal\", and ui:buyModule and ui:buyShip send expectedPrice: quote.payableCr. A partsOnly row that is short has its button disabled, with the refusal from src/systems/ships.js as its reason.\n4. src/ui/station/outfittingGuidance.js, describeOutfittingPurchase: compare credits with quote.payableCr, so its 'short' sentence matches the card.\n5. The line is plain text in the card, so keyboard, pad, touch and a screen reader reach it with the card. No new panel, no icon, no bar.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/partsBills.js,src/ui/station/screens/shipworks.js,src/ui/station/outfittingGuidance.js,test/parts-bill.test.mjs -- node --test test/parts-bill.test.mjs test/r2-crt-03.test.mjs test/ship-stats.test.mjs\nAdd to test/parts-bill.test.mjs: the four line shapes; with 12 metal the guidance asks for 28,000 and with 40 for 18,667; no claim gives no second line for the Wasp and one for the Shroud Cloak Mk2.\nLook: node scripts/ui-bench.mjs --shot=station-shipworks and open the PNG: nothing wraps past the card or crowds the price. Then node scripts/ui-bench.mjs --shot=station-shipworks --walk.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/partsBills.js,src/ui/station/screens/shipworks.js,src/ui/station/outfittingGuidance.js,test/parts-bill.test.mjs -- node --test test/parts-bill.test.mjs test/r2-crt-03.test.mjs test/ship-stats.test.mjs\nAdd to test/parts-bill.test.mjs: the four line shapes; with 12 metal the guidance asks for 28,000 and with 40 for 18,667; no claim gives no second line for the Shiv and one for the Shroud Cloak Mk2.\nLook: node scripts/ui-bench.mjs --shot=station-shipworks and open the PNG: nothing wraps past the card or crowds the price. Then node scripts/ui-bench.mjs --shot=station-shipworks --walk.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36828,12 +36885,34 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Every fitting and hull that takes metal says so beside its price: 28,000 cr. 18,667 with 40 of your metal. You have 12.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You scroll past a ship you cannot afford and one quiet line under its price changes what it is: no longer money, but twenty-eight more pieces of metal. You close the shop and go hunting.",
+        "sparks": [
+          "When the metal is ready, the line turns warm (#ffb45e) like metal just out of the smelter. It is the only thing on the card that does.",
+          "The line asks for what is missing, never scolds."
+        ],
+        "technique": [
+          "Write partsBillLine with its four shapes and test the text before you touch the screen.",
+          "In shipworks.js find the two places that print a price from stationShopOffer (search for stationShopOffer; about :4918 and :6208). Build one quote for each and pass it on. Do not read the claims again per row: call ownParts once per render.",
+          "The first number is always the price the pilot can pay today."
+        ],
+        "bar": [
+          "In node scripts/ui-bench.mjs --shot=station-shipworks nothing wraps past the card, and the price is still the first thing read.",
+          "A pilot with no claim sees no new line on ordinary parts."
+        ],
+        "traps": [
+          "shipworks.js is over six thousand lines and other builders edit it. Keep the change to the price blocks and the buy button.",
+          "The button, its confirmation and the request must use the same quote, or the shop refuses with \"price changed\".",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-INDUSTRY-SHOWS-MAKEABLE",
       "board": "ui",
-      "title": "The industry screen opens on what you can make now",
+      "title": "The workshop opens on what you can make now",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -36847,7 +36926,6 @@
       "dependsOn": [],
       "files": [
         "src/ui/station/screens/industry.js",
-        "src/ui/screens/automationPanel.js",
         "test/industry-makeable.test.mjs"
       ],
       "tests": [
@@ -36856,9 +36934,9 @@
         "test/inf-yard-stock-answer.test.mjs",
         "test/crafting-queue-release.test.mjs"
       ],
-      "player": "Dock and the workshop shows what you can make here first, then what is one thing short. Everything else is folded away.",
-      "design": "No recipe, cost or rule changes. The answer already exists in industryReadiness(bp, state, stnType); this job only sorts it.\n1. src/ui/station/screens/industry.js, export the pure function industryGroups(blueprints, state, stnType). now: readiness 'ready'. oneShort: exactly one thing missing, counted as: requiresTech not researched is one; the station lacking the facility is one; each input with less than it needs in freeQty is one; the source module of an augment missing is one. later: the rest. Each group keeps the present CAT_ORDER, then tier.\n2. renderListBody draws three sections in place of the category sections, in the same .sx-ind-spindle tablist with the same rows, thumbnails and data-bp: \"Make now\", \"One thing short\", \"Later ({n})\". The category shows as the row's small word, where the row already prints it. The builder-skill line stays on top.\n3. In 'One thing short' the row says only the missing thing: \"Needs 6 Scrap Metal\", \"Needs a Smelter\" (refinery) or \"Needs a Fabricator\" (fab), \"Needs {techDisplayName(bp.requiresTech)}\", or \"Needs {module name}\". The yard's own stock word (yardSourceFor) still follows a material.\n4. 'Later' is a real button, closed by default, aria-expanded, that opens its rows in place; the open state lasts while the screen is open. A selected blueprint inside it opens it. The arrow-key walk over [data-bp] skips closed rows and includes the button.\n5. When 'Make now' and 'One thing short' are both empty, one line stands in their place: \"Nothing to make yet. Drag a wreck home.\" An empty group on its own is not drawn.\n6. The words 'Tech locked' go. In industry.js the label is \"Needs {tech name}\"; in src/ui/screens/automationPanel.js, both places, the same with that row's tech. The default selection is the first row of 'Make now', else of 'One thing short', else the present default.\n7. The generated text catalogue src/localization/catalogs/en-US.generated.json picks the new words up at the lead's next generate; do not edit it by hand.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/screens/industry.js,src/ui/screens/automationPanel.js,test/industry-makeable.test.mjs -- node --test test/industry-makeable.test.mjs test/industry-first-fitting.test.mjs test/industry-build-recovery.test.mjs test/inf-yard-stock-answer.test.mjs test/crafting-queue-release.test.mjs\ntest/industry-makeable.test.mjs: from a real state with 40 Refined Metals at Helios and at a fab station, every blueprint lands in exactly one group; 'Make now' equals the blueprints a real craft intent accepts; every 'One thing short' row becomes ready when its one thing is supplied; with nothing the empty line shows. No string in either file says 'Tech locked'.\nLook: node scripts/ui-bench.mjs --shot=station-industry and open the PNG: the first thing read is something you can make. Then node scripts/ui-bench.mjs --shot=station-industry --walk.",
+      "player": "Dock, open the workshop, and the first thing you read is something you can make this minute. Under it, what you are one thing short of. The rest is folded away.",
+      "design": "No recipe, cost or rule changes. The answer already exists in industryReadiness(bp, state, stnType); this job only sorts it.\n1. src/ui/station/screens/industry.js, export the pure function industryGroups(blueprints, state, stnType). now: readiness 'ready'. oneShort: exactly one thing missing, counted as: requiresTech not researched is one; the station lacking the facility is one; each input with less than it needs in freeQty is one; the source module of an augment missing is one. later: the rest. Each group keeps the present CAT_ORDER, then tier.\n2. renderListBody draws three sections in place of the category sections, in the same .sx-ind-spindle tablist with the same rows, thumbnails and data-bp: \"Make now\", \"One thing short\", \"Later ({n})\". The category shows as the row's small word, where the row already prints it. The builder-skill line stays on top.\n3. In 'One thing short' the row says only the missing thing: \"Needs 6 Scrap Metal\", \"Needs a Smelter\" (refinery) or \"Needs a Fabricator\" (fab), \"Needs {techDisplayName(bp.requiresTech)}\", or \"Needs {module name}\". The yard's own stock word (yardSourceFor) still follows a material.\n4. 'Later' is a real button, closed by default, aria-expanded, that opens its rows in place; the open state lasts while the screen is open. A selected blueprint inside it opens it. The arrow-key walk over [data-bp] skips closed rows and includes the button.\n5. When 'Make now' and 'One thing short' are both empty, one line stands in their place: \"Nothing to make yet. Drag a wreck home.\" An empty group on its own is not drawn.\n6. The words 'Tech locked' go: they stand once, in industryReadiness (src/ui/station/screens/industry.js:167). The label becomes \"Needs {tech name}\" through techDisplayName. The default selection is the first row of 'Make now', else of 'One thing short', else the present default.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/station/screens/industry.js,test/industry-makeable.test.mjs -- node --test test/industry-makeable.test.mjs test/industry-first-fitting.test.mjs test/industry-build-recovery.test.mjs test/inf-yard-stock-answer.test.mjs test/crafting-queue-release.test.mjs\ntest/industry-makeable.test.mjs: from a real state with 40 Refined Metals at Helios and at a fab station, every blueprint lands in exactly one group; 'Make now' equals the blueprints a real craft intent accepts; every 'One thing short' row becomes ready when its one thing is supplied; with nothing the empty line shows. No string in the file says 'Tech locked'.\nLook: node scripts/ui-bench.mjs --shot=station-industry and open the PNG: the first thing read is something you can make. Then node scripts/ui-bench.mjs --shot=station-industry --walk.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -36868,7 +36946,29 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Dock and the workshop shows what you can make here first, then what is one thing short. Everything else is folded away.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You come in with a hold of scrap and no plan. The workshop answers before you ask: \"Make now: Hull Plate, two.\" And below: \"Needs 6 Scrap Metal.\" That is one more raider.",
+        "sparks": [
+          "One thing short is the exciting group. It is the list of reasons to go back out.",
+          "An empty workshop says \"Nothing to make yet. Drag a wreck home.\" It points at the door, not at a tech tree."
+        ],
+        "technique": [
+          "Write industryGroups as a pure exported function with its test first. The screen only draws its answer.",
+          "renderListBody (:298) maps CAT_ORDER to sections. Map the three groups to sections of the same class instead, and reuse the row markup that is already there, word for word.",
+          "The list fits its height by itself (queueLadderFit). After opening or closing Later, call the same renderList path so it is measured again."
+        ],
+        "bar": [
+          "Every blueprint is in exactly one group, and everything in Make now can really be made here.",
+          "In node scripts/ui-bench.mjs --shot=station-industry the first line you read is something you can make."
+        ],
+        "traps": [
+          "freeQty is what is not already promised to a job. Use it, not the hold's raw count.",
+          "Arrow keys walk [data-bp]. Closed rows must be skipped and the Later button must be reachable.",
+          "Words on screen live in a generated list too. After you change any, run node scripts/fresh.mjs --write --head --only=localization --own=<the source files you changed>, and commit what it rewrites."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "PLAY-WORKS-SAIL-TURRET-LINE",
@@ -41202,6 +41302,64 @@
           "The Run Over sheet already repeats its class five times to win over older rules. Put your rule beside the one it beats, never add a sixth."
         ],
         "level": "claude"
+      }
+    },
+    {
+      "id": "PLAY-OWN-METAL-PAYS",
+      "board": "engine",
+      "title": "Metal your own claim made takes a third off the next ship or fitting",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 74,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-WORKS-FEED-SHIPS"
+      ],
+      "files": [
+        "src/systems/ships.js",
+        "test/own-metal-pays.test.mjs"
+      ],
+      "tests": [
+        "test/ship-stats.test.mjs",
+        "test/mop.test.mjs",
+        "test/haul.test.mjs"
+      ],
+      "player": "You buy the Shiv. \"Your metal took 9,333 cr off.\" Somewhere on your rock forty plates of melted raider leave the store.",
+      "design": "CONTENT-WORKS-FEED-SHIPS gives partsQuote(def, price, own) in src/data/partsBills.js, ownParts(state) in src/systems/yardParts.js and spendOwnParts(bill) on the asteroidSites system. This job makes the purchase use them. All of it is in src/systems/ships.js, in buyModule (:1507) and buyShip (:1771), outside Swarm and never for a grant.\n1. After price is known: const quote = partsQuote(def, price, ownParts(this.state)).\n2. A partsOnly row that is short is refused with reason 'parts_short' and a toast: when the hold carries enough of the first missing good, \"That's dock metal. Bring your own.\"; otherwise \"Short {n} {good name}. The yard knows where to find it.\"\n3. Compare the pilot's credits with quote.payableCr in place of price.\n4. expectedPrice is accepted when it equals quote.fullCr or quote.payableCr. buyShip has no such check: give it buyModule's (:1559), and let the 'ui:buyShip' listener (:792), which passes defId only, pass expectedPrice as well.\n5. Take the metal exactly where the credits are charged today. In buyModule that is after the fit has succeeded (:1603), so a refused fit costs nothing. When quote.complete, call this._registry.get('asteroidSites').spendOwnParts(the bill). If it returns true charge quote.payableCr and emit toast { text: \"Your metal took {fullCr - reducedCr} cr off.\", kind: 'good', ttl: 5 }. If it returns false charge quote.fullCr, or refuse when the credits do not reach it.\n6. A resale refunds what was paid in credits, as today.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/ships.js,test/own-metal-pays.test.mjs -- node --test test/own-metal-pays.test.mjs test/parts-bill.test.mjs test/ship-stats.test.mjs\ntest/own-metal-pays.test.mjs, through the live ui:buyModule and ui:buyShip events: with 40 made and held the Shiv costs 18,667 and the claim is 40 lighter; with 39 it costs 28,000 and the metal is untouched; with 40 bought at a market and none made it costs 28,000; a fit the ship refuses leaves the metal and the credits alone; mod_cloak_mk2 with nothing is refused with \"Short 10 Microchips. The yard knows where to find it.\"; a Swarm purchase is unchanged.\nThen npm run -s check:sim:quick.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-OWN-METAL-PAYS"
+      ],
+      "leadNotes": [],
+      "outcome": "You buy the Shiv. \"Your metal took 9,333 cr off.\" Somewhere on your rock forty plates of melted raider leave the store.",
+      "craft": {
+        "moment": "The price on the button is a third lower and you know exactly why: you dragged that third home yourself, one dead raider at a time.",
+        "sparks": [
+          "The toast says who did it: your metal. Not a discount, not a bonus.",
+          "A refused prize is a hint, not a wall: \"The yard knows where to find it.\""
+        ],
+        "technique": [
+          "Do buyModule first, with its tests, then copy the shape to buyShip.",
+          "Quote, then check, then fit, then spend metal, then charge credits. Nothing is taken before the fit has succeeded."
+        ],
+        "bar": [
+          "No path exists where metal is taken and the full price is charged, or the other way round.",
+          "A pilot with no claim pays what they pay today, to the credit."
+        ],
+        "traps": [
+          "Buying a hull in the sandbox or as a draft reward passes grant. Skip the whole quote there.",
+          "this._registry is how ships.js reaches another system. Check the name it uses in this file before you write it.",
+          "After you change any words, run node scripts/fresh.mjs --write --head --only=localization --own=src/systems/ships.js and commit what it rewrites."
+        ],
+        "level": "strong"
       }
     }
   ]
