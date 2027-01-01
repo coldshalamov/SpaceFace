@@ -596,6 +596,9 @@ export function createFreightLaneDirector(ctx) {
   function _releaseMember(state, member, rec, reason, actorId) {
     member.data.freightString = null;
     member.data.freightReleased = true;
+    // Adjacent cars start inside each other's sweep (30 apart, 38 reach).
+    // Uncoupling isn't a side impact. Other trains can still strike the box.
+    member.data.freightCutFromString = rec.id;
     member.data.transitCritical = false;
     writePhysicsControl(member, {
       mode: 'uncontrolled',
@@ -719,7 +722,8 @@ export function createFreightLaneDirector(ctx) {
     // Only the published path historically required colliders.
     if (!e || e.alive === false || !e.pos || (published && !e.collides)) return 0;
     const data = e.data;
-    if (data && (data.freightString === rec.id || data.freightCrushedBy === (rec.hitMark ?? rec.id)
+    if (data && (data.freightString === rec.id || data.freightCutFromString === rec.id
+        || data.swarmFreightRider?.stringId === rec.id || data.freightCrushedBy === (rec.hitMark ?? rec.id)
         || (rec.arenaId === CRYO_ARENA_ID && data.swarmFreightRider))) return 0;
     const radius = Number.isFinite(e.radius) ? e.radius : finite(e.physicsBody?.radius, 4);
     return contactReach + Math.max(2, radius);

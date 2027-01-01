@@ -182,7 +182,7 @@ function createDeliveryModule(host, { keepRiding = false } = {}) {
         const rider = entityAt(host.state, pair && pair.id);
         const member = entityAt(host.state, pair && pair.memberId);
         if (!rider || !member) continue;
-        rider.data.swarmFreightRider = { memberId: member.id, wave: host.wave };
+        rider.data.swarmFreightRider = { memberId: member.id, wave: host.wave, stringId: payload.stringId };
         // Awake with its box, however far off the pilot is.
         rider.data.transitCritical = true;
         // The ride is the tell — a seated rider holds fire until it steps off the box.

@@ -436,6 +436,29 @@ test('a cargo clamp needs half a second of uninterrupted pull, even on a strong 
   } finally { h.destroy(); }
 });
 
+test('uncoupling a middle car does not turn its neighbours into lateral impacts', () => {
+  for (const published of [false, true]) {
+    const h = boot({ published });
+    try {
+      const { target, att } = latch(h, 2);
+      const stringId = target.data.freightString;
+      const rider = h.spawn({ mass: 40, radius: 12, hull: 100, hullMax: 100, collides: true,
+        pos: { ...target.pos }, data: { swarmFreightRider: { memberId: target.id, stringId } } });
+      for (let i = 0; i < FREIGHT_HOLD_TICKS; i++) {
+        att.lastReelTick = h.state.tick;
+        h.tick();
+      }
+      assert.equal(target.data.freightReleased, true);
+      h.tickN(6);
+      for (const body of [target, rider]) {
+        assert.equal(h.events.contacts.some(c => c.targetId === body.id), false);
+        assert.equal(h.impulses.get(body.id)?.length ?? 0, 0);
+      }
+      assert.equal(target.vel.z, 0);
+    } finally { h.destroy(); }
+  }
+});
+
 test('a passive ride (huge tension, towed along the lane) never cuts the container loose in 10 s', () => {
   const h = boot();
   try {
@@ -614,7 +637,7 @@ test('Q04: published footprint gather matches cold outcomes at centre, exact edg
   assert.equal(pub.impulses.ghost, 0, 'published: noncollider is never shoved');
 });
 
-// The arena-rider exclusion only arms on the Cryo delivery lane. This drives
+// Cryo also keeps seats without a string id out of the sweep. This drives
 // that lane through the real freight arm (wave 12, swarm ruleset) on both
 // paths: the rider seated on the lead box must be skipped entirely, while
 // the control hull beside it is contacted and shoved (in Swarm an unplaced

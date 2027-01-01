@@ -69,7 +69,13 @@ async function run(reel) {
       if (e.actorId !== pilot.id || e.reason !== 'line_tension') return;
       const load = live.find(s => s.box.id === e.entityId && s.seat.string === e.stringId
         && s.rider.data.swarmFreightRider?.memberId === e.entityId);
-      if (load) row.cuts.push({ tick: tick(), box: e.entityId, rider: load.rider.id, x: Math.round(e.pos.x) });
+      if (load) row.cuts.push({ tick: tick(), box: e.entityId, rider: load.rider.id, x: Math.round(e.pos.x),
+        vx: Math.round(load.box.vel.x), vz: Math.round(load.box.vel.z) });
+    });
+    bus.on('entity:killed', e => {
+      const seat = live.find(s => s.rider.id === e.id && !s.seat.end)?.seat;
+      if (seat) seat.killed = { tick: tick(), killer: e.killerId, cause: e.cause, kind: e.provenance?.kind,
+        impactor: e.impactorId };
     });
     bus.on('swarm:roundFacts', e => {
       if (e.wave === wave) row.credited = e.facts.module?.ridersCarried ?? 0;
@@ -101,6 +107,8 @@ async function run(reel) {
         if (!rider.alive || !box.alive || rider.data.swarmFreightRider?.memberId !== box.id) {
           seat.end = rider.data.ai?.activity?.reason ?? 'lost seat';
           seat.off = tick();
+          seat.exit = { riderAlive: rider.alive, boxAlive: box.alive, x: Math.round(box.pos.x), z: Math.round(box.pos.z),
+            vx: Math.round(box.vel.x), vz: Math.round(box.vel.z) };
           if (seat.end === 'swarm_delivery_carried') row.carried++;
           continue;
         }
@@ -124,7 +132,9 @@ async function run(reel) {
       const foe = state.entityList.filter(e => e.alive && e.type === 'ship' && e.data?.runCohort === 'survival'
         && !e.data.swarmFreightRider && !e.data.ai?.forceFlee).sort((a, b) => range(a) - range(b))[0];
       const catchable = hunting && !!target && range(target.box) < 260;
-      const fire = !!foe && !catchable && !hauling;
+      // Let the loose load cross the line of fire before resuming the fight.
+      const parcel = row.cuts.length && live.find(s => s.box.id === row.cuts[0].box && !s.seat.end);
+      const fire = !!foe && !catchable && !hauling && (!parcel || range(parcel.box) > 440);
       const point = fire ? aimAt(gunLead(h, foe)) : hunting && target && aimAt(target.box.pos);
       if (fire !== shooting) {
         send({ type: fire ? 'mousedown' : 'mouseup', button: 0, cursorWorld: point || aimAt(pilot.pos) });
