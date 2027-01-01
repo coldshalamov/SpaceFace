@@ -76,7 +76,6 @@
     "src/onboarding/firstUse.js -> src/ui/bindings.js",
     "src/onboarding/firstUse.js -> src/ui/controlPrompts.js",
     "src/onboarding/verbSpeech.js -> src/ui/bindings.js",
-    "src/render/tabletopPolicy.js -> src/render/entityViewSyncBand.js",
     "src/render/tabletopPolicy.js -> src/render/vfxAccessibility.js",
     "src/runtime/laneSimulationService.js -> src/render/tabletopPolicy.js",
     "src/runtime/laneSimulationService.js -> src/ui/sandbox/sandboxSetup.js",

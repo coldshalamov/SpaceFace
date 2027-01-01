@@ -4,6 +4,10 @@
 // and fast crossers do not pop. Closures cannot change a readable pixel on a ship
 // that is still off the table. Sync the glass and imminent arrivals at full rate.
 
+import { viewHalfExtents } from '../world/simWindow.js';
+
+export { viewHalfExtents };
+
 export const ENTITY_VIEW_BAND = Object.freeze({
   INNER: 'inner',
   MIDDLE: 'middle',
@@ -34,14 +38,6 @@ export function segmentTouchesView(x0, z0, x1, z1, halfX, halfZ) {
   const a = (-halfZ - z0) / dz;
   const b = (halfZ - z0) / dz;
   return Math.max(enter, Math.min(a, b)) <= Math.min(exit, Math.max(a, b));
-}
-
-export function viewHalfExtents(zoom, fovDeg, aspect, scale = 1) {
-  const zoomValue = Number.isFinite(zoom) ? zoom : 88;
-  const fov = Number.isFinite(fovDeg) ? fovDeg : 50;
-  const aspectValue = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
-  const halfV = Math.tan((fov * Math.PI / 180) * 0.5) * zoomValue * 0.72 * scale;
-  return { halfX: halfV * aspectValue, halfZ: halfV };
 }
 
 export function classifyEntityViewBand(options = {}) {

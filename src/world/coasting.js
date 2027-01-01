@@ -5,9 +5,8 @@
 import { RUNTIMES, isActivityPresentationMirror } from './activityJournal.js';
 import { PIN_REASON, SIM_TIER, COLLISION_LOOKAHEAD_S, NEAR_ENTER_PAD_WU, NEAR_EXIT_PAD_WU } from './activityClassification.js';
 import { carryUnsteppedBody, requestActivityReclassify } from './activityAdmission.js';
-import { glassHalfExtents, TABLE_REFERENCE_SPEED_WU } from '../render/tabletopPolicy.js';
 import { physicsReachForGlass } from './activityRuntime.js';
-import { SIM_WINDOW_ASPECTS, simWindowOf } from './simWindow.js';
+import { glassHalfExtents, SIM_WINDOW_ASPECTS, simWindowOf, TABLE_REFERENCE_SPEED_WU } from './simWindow.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { hasUnsentPush, nativePoseAsked } from '../core/physicsAuthority.js';

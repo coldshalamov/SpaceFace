@@ -9,7 +9,7 @@
 // Pure functions only. The renderer and probes share these numbers so tests can
 // drive the same policy the live path uses.
 
-import { viewHalfExtents } from './entityViewSyncBand.js';
+import { glassHalfExtents, TABLE_REFERENCE_SPEED_WU } from '../world/simWindow.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
 import { finiteOr } from '../core/math.js';
@@ -26,6 +26,8 @@ import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 
+export { glassHalfExtents, TABLE_REFERENCE_SPEED_WU };
+
 // The shared chase-framing derivation below was lifted verbatim out of camera.js
 // (see the section header further down). These two locals mirror camera.js's own
 // 4-line helpers so the moved text is byte-identical, not subtly different math.
@@ -34,16 +36,8 @@ function clamp01(value) {
   return Math.max(0, Math.min(1, finiteOr(value, 0)));
 }
 
-const _glassCache = {
-  zoom: NaN,
-  fov: NaN,
-  aspect: NaN,
-  tilt: NaN,
-  result: { halfX: 0, halfZ: 0 },
-};
-
 /**
- * Same normalized-input memo as _glassCache, declared up here because the module-init
+ * Same normalized-input memo as glassHalfExtents keeps in simWindow.js, declared up here because the module-init
  * TABLE_HEARING_FAR_WU / TABLE_AI_AUTHORITY_WU constants call through it: the render cull
  * bounds and the sim classify pass both ask every frame, and the answer only moves with
  * the five terms keyed below. The result is replaced on a miss, never mutated — a
@@ -57,9 +51,6 @@ const _submitCullCache = {
   speed: NaN,
   result: { glass: { halfX: 0, halfZ: 0 }, runway: 0, halfX: 0, halfZ: 0 },
 };
-
-/** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
-export const TABLE_REFERENCE_SPEED_WU = 160;
 
 // Manual zoom band. The 720 WU ceiling is the default zoom-out allowance: ~5x the
 // opening distance and ~2.2x the old 330 ceiling, so a pilot can read a whole sector
@@ -453,67 +444,6 @@ export function tableTravelSpeed(state) {
   const maxSpeed = Number(player && player.maxSpeed);
   const ceiling = Number.isFinite(maxSpeed) && maxSpeed > 0 ? maxSpeed : 0;
   return Math.max(TABLE_REFERENCE_SPEED_WU, liveSpeed, ceiling);
-}
-
-/**
- * Ground-plane half extents of the tilted chase camera. The old 0.72 sync-band
- * helper under-counted the far corners of a 60° look-down frustum.
- */
-export function glassHalfExtents(zoom, fovDeg, aspect, tiltDeg = 60) {
-  const distance = Number.isFinite(zoom) ? zoom : 88;
-  const fov = Number.isFinite(fovDeg) ? fovDeg : 50;
-  const aspectValue = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
-  const tiltDegValue = Number.isFinite(tiltDeg) ? tiltDeg : 60;
-  if (
-    _glassCache.zoom === distance
-    && _glassCache.fov === fov
-    && _glassCache.aspect === aspectValue
-    && _glassCache.tilt === tiltDegValue
-  ) {
-    return _glassCache.result;
-  }
-  const tilt = tiltDegValue * Math.PI / 180;
-  const camY = distance * Math.sin(tilt);
-  const camZ = -distance * Math.cos(tilt);
-  const flen = Math.hypot(camY, -camZ) || 1;
-  const fwx = 0;
-  const fwy = -camY / flen;
-  const fwz = -camZ / flen;
-  let rx = fwz;
-  let ry = 0;
-  let rz = -fwx;
-  const rlen = Math.hypot(rx, ry, rz) || 1;
-  rx /= rlen;
-  ry /= rlen;
-  rz /= rlen;
-  const ux = ry * fwz - rz * fwy;
-  const uy = rz * fwx - rx * fwz;
-  const uz = rx * fwy - ry * fwx;
-  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
-  let maxX = 0;
-  let maxZ = 0;
-  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  for (const [ndcX, ndcY] of corners) {
-    const dx = fwx + rx * ndcX * tanHalf * aspectValue + ux * ndcY * tanHalf;
-    const dy = fwy + ry * ndcX * tanHalf * aspectValue + uy * ndcY * tanHalf;
-    const dz = fwz + rz * ndcX * tanHalf * aspectValue + uz * ndcY * tanHalf;
-    if (!(dy < -1e-6)) continue;
-    const hit = -camY / dy;
-    if (!(hit > 0)) continue;
-    maxX = Math.max(maxX, Math.abs(dx * hit));
-    maxZ = Math.max(maxZ, Math.abs(camZ + dz * hit));
-  }
-  const fallback = (!(maxX > 0 && maxZ > 0))
-    ? viewHalfExtents(distance, fov, aspectValue, 1)
-    : null;
-  _glassCache.zoom = distance;
-  _glassCache.fov = fov;
-  _glassCache.aspect = aspectValue;
-  _glassCache.tilt = tiltDegValue;
-  _glassCache.result = fallback
-    ? { halfX: fallback.halfX, halfZ: fallback.halfZ }
-    : { halfX: maxX, halfZ: maxZ };
-  return _glassCache.result;
 }
 
 // ---- shared chase-framing derivation (owned here, consumed by camera.js) ----
