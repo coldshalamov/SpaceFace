@@ -305,7 +305,7 @@ const easeOut = (t) => { const u = 1 - clamp01(t); return 1 - u * u * u; };
 /** The record a caller fills each frame. Positions are in the render's own local frame. */
 export function createPointerFrame() {
   return {
-    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, sparse: false, crowd: false, tuck: false, pilotView: 0,
+    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, sparse: false, bare: false, crowd: false, tuck: false, pilotView: 0,
     width: 1280, height: 720,
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
@@ -324,7 +324,7 @@ export function createPointerFrame() {
     effort: 0,                                     // something is being asked of it: it pulls into order
     ship: { on: false, x: 0, y: 0, z: 0, gx: 0, gz: 0, r: 8, wpp: 0.3 },
     mark: { on: false, id: null, x: 0, y: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
-      ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
+      ready: false, scout: false, fromX: 0, fromZ: 0, left: 1, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, y: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
     glyph: { on: false, x: 0, y: 0, z: 0, clear: false }, // clear: off the hull
     tick: { alpha: 0, x: 0, y: 0, z: 0, color: null },
@@ -1432,9 +1432,10 @@ export function createLivingPointer() {
 
     under.used = top.used = 0;
     strike(); haulIn(); liftUp(dt);
-    copy(under, 1); copy(under, 2);
+    // The blue creature (alien/everywhere.js) is the body, the marks and the eye. What a power does is still drawn here.
+    if (!F.bare) { copy(under, 1); copy(under, 2); }
     const m = F.mark;
-    if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
+    if (!F.bare && m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
       // No second draw or effect clock. The returning half of the swarm
       // extinguishes its field as soon as the target is released.
       const lead = owner[MARK][0], r = markSpan;
@@ -1443,12 +1444,12 @@ export function createLivingPointer() {
       put(SHAPE_ORBIT, m.x, m.y, m.z, m.ready && !F.calm ? 1 : 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
         m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), markDrop);
     }
-    copy(top, 3);
+    if (!F.bare) copy(top, 3);
     const a = F.glyph, t = F.tick;
     if (a.on) put(SHAPE_GLYPH, a.x, a.y, a.z, 0, 0, OVER, a.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
     if (t.alpha > 0) put(SHAPE_TICK, t.x, t.y, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
     // The eye is last, so nothing the swarm does can ever cover it.
-    if (c.on) put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, P.eyePx, CYAN[0], CYAN[1], CYAN[2], F.fade, 0, 0, 0, 12);
+    if (c.on && !F.bare) put(SHAPE_CENTRE, 0, 0, 0, c.nx, c.ny, ON_GLASS, P.eyePx, CYAN[0], CYAN[1], CYAN[2], F.fade, 0, 0, 0, 12);
     commit(under); commit(top);
     return top.used + under.used > 0;
   }

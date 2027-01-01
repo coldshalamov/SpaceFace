@@ -36,6 +36,7 @@ import { createFriendWorks } from './friendWorks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
+import { createEverywhere } from './alien/everywhere.js';
 import { SHOVE } from './friendShove.js';
 import { PULL } from './friendPull.js';
 import { powerBody } from './vfx/kit/powerVisualShared.js';
@@ -94,6 +95,9 @@ export function createTargetReticle({
   const marksFade = createMarksFade();
   const swarm = createLivingPointer();
   const F = createPointerFrame();
+  // ?creature=blue: the round blue creature is the pointer. Off until the owner has seen it in flight.
+  const blue = typeof location !== 'undefined' && /[?&]creature=blue\b/.test(location.search || '') ? createEverywhere() : null;
+  F.bare = !!blue;
   const { mesh } = swarm;
   mesh.renderOrder = RETICLE.renderOrder;
   const group = new THREE.Group();
@@ -103,6 +107,7 @@ export function createTargetReticle({
   const works = createFriendWorks(swarm.material);
   works.mesh.renderOrder = RETICLE.bodyOrder;
   group.add(swarm.body, works.mesh, mesh);
+  if (blue) group.add(blue.mesh);
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
@@ -611,6 +616,8 @@ export function createTargetReticle({
     // A throw that will hit what is marked: it closes tighter.
     const s = stateRef.massline2?.throw?.solution;
     m.ready = !!(sub.klass === SIGIL_CLASS.HOSTILE && F.grip.on && s && s.valid && s.onSolution && !s.decisionStale && !s.degraded);
+    const marked = stateRef.entities?.get?.(sub.id);
+    m.left = marked?.hullMax > 0 ? Math.min(1, Math.max(0, marked.hull / marked.hullMax)) : 1;
     m.wpp = wppAt(camera, m.x, m.z, m.y);
     ink.setHex((PALETTE[sub.klass] || PALETTE[SIGIL_CLASS.CARGO]).primary);
     m.r0 = ink.r; m.g0 = ink.g; m.b0 = ink.b;
@@ -653,7 +660,7 @@ export function createTargetReticle({
       if (mesh.visible) mesh.visible = false;
       F.mark.on = F.grip.on = false; swarm.lift.end(); F.glyph.on = false; F.tick.alpha = 0;
       F.load.on = F.reach.on = false;
-      swarm.body.visible = false; works.clear();
+      swarm.body.visible = false; works.clear(); blue?.rest();
       swarm.settle(); freeNow();
       live = false; unseen = true;
       if (render && render.worldPointerLive) render.worldPointerLive = false;
@@ -797,7 +804,8 @@ export function createTargetReticle({
     readBody(state, camera, opts?.winch || null, step);
     if (bitten) { bitten = false; swarm.bite(F); }
     works.draw(F);
-    return swarm.draw(F);
+    blue?.update(F, camera);
+    return swarm.draw(F) || !!blue;
   }
 
   const markSeen = () => F.mark.on && F.fade > 0.004 && mesh.visible;
@@ -837,6 +845,7 @@ export function createTargetReticle({
       const v = swarm.shove({ gx: p.center.x, gz: p.center.z, reach: p.radius, born: worldNowFor(stateRef), fieldId: p.fieldId, free,
         axis: Math.hypot(hx, hz) > 1 ? Math.atan2(hz, hx) : 0 });
       v.tick = Number(String(p.fieldId).split('_').at(-2));
+      toLocal(p.center.x, p.center.z, tl); blue?.wave(tl.x, tl.z, p.radius);
       if (!free) swarm.send(ARM_OF.shove, true);
     },
     /** The force as it arrives: small Brood the cast could not name, and all who are hit by a Shove nobody pressed. */
@@ -867,14 +876,14 @@ export function createTargetReticle({
     reproject(dx, dz) {
       if (!dx && !dz) return;
       cx += dx; cz += dz;
-      swarm.reproject(dx, dz);
+      swarm.reproject(dx, dz); blue?.reproject(dx, dz);
     },
     dispose() {
       if (eventTarget && eventTarget.removeEventListener) {
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       group.removeFromParent();
-      swarm.dispose(); works.dispose();
+      swarm.dispose(); works.dispose(); blue?.dispose();
     },
     _debug: {
       frame: F, screen,

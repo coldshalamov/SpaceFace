@@ -19,6 +19,7 @@ const grain = /* glsl */`
   uniform vec4 pull[${SLOTS}];  // which way it is stretched, whole (1: no gaps), spin
   uniform float grow[${SLOTS}]; // metres a second it opens with: a thrown ring
   uniform float rise[${SLOTS}]; // how high the bell stands over its rim
+  uniform float high[${SLOTS}]; // and how high the rim itself hangs
   uniform vec4 crew[${GROUPS}]; // from, to, how far on the way, size
   uniform vec4 rank[${GROUPS}]; // place among those of its ring, and how many they are: before, after
   uniform vec4 trail[${TRAIL}]; // hand, hull: now, and every sixtieth of a second before
@@ -51,7 +52,7 @@ const grain = /* glsl */`
     float R = S.z*(r + bend + lap)*(1. - close);
     vec2 dir = vec2(cos(a), sin(a));
     vec2 p = dir*R;
-    up = rise[s]*(.9 - r*r*(1.05 + .25*M.z) + bend*2. + (.16*seed.w - .08))*(1. + .5*close);
+    up = rise[s]*(.9 - r*r*(1.05 + .25*M.z) + bend*2. + (.16*seed.w - .08))*(1. + .5*close) + high[s];
     // Loose ones: a few that never quite keep up.
     float loose = step(body > .5 ? .9 : .72, seed.z);
     p *= 1. + loose*(body > .5 ? 1. : .5 - 1.1*step(.5, seed.x))*(.10 + .25*seed.w)*(.6 + .4*sin(t*2. + seed.x*40.));
@@ -92,6 +93,8 @@ const grain = /* glsl */`
   void main(){
     int g = int(seat.x);
     vec4 C = crew[g], K = rank[g];
+    // Asleep: nothing to draw, and nothing to work out.
+    if (mood[int(C.x)].y + mood[int(C.y)].y <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
     vec2 ra, rb, ca, cb;
     float ua, ub;
     vec4 a = place(int(C.x), seat.y*K.y + K.x, K.y*${GROUP}., ra, ca, ua);
@@ -149,7 +152,7 @@ const light = /* glsl */`
 const skinAt = /* glsl */`
   attribute float slot;
   uniform vec4 shape[${SLOTS}], mood[${SLOTS}];
-  uniform float rise[${SLOTS}];
+  uniform float rise[${SLOTS}], high[${SLOTS}];
   varying vec2 q; varying vec4 m; varying float hole, thin;
   void main(){
     int s = int(slot);
@@ -157,7 +160,7 @@ const skinAt = /* glsl */`
     q = position.xy*1.25; m = M; hole = S.w; thin = rise[s] > 2. ? .42 : 1.;
     if (M.y <= 0.) { gl_Position = vec4(2.,2.,2.,1.); return; }
     vec2 p = S.xy + q*S.z*(1. - M.z*.3);
-    gl_Position = projectionMatrix*modelViewMatrix*vec4(p.x, rise[s]*(.9 - min(1.1, dot(q,q))*(1.05 + .25*M.z)), -p.y, 1.);
+    gl_Position = projectionMatrix*modelViewMatrix*vec4(p.x, high[s] + rise[s]*(.9 - min(1.1, dot(q,q))*(1.05 + .25*M.z)), -p.y, 1.);
   }`;
 const skin = /* glsl */`
   precision highp float;
@@ -193,6 +196,7 @@ export function createBell() {
     u[name] = { value: Array.from({ length: n }, () => new T.Vector4()) };
   u.grow = { value: new Float32Array(SLOTS) };
   u.rise = { value: new Float32Array(SLOTS) };
+  u.high = { value: new Float32Array(SLOTS) };
   const make = (vertexShader, fragmentShader) => new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms: u, transparent: true,
     depthTest: false, depthWrite: false, toneMapped: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
   const quad = new T.PlaneGeometry(2, 2), sheet = new T.PlaneGeometry(2, 2, 18, 18), grains = new T.InstancedBufferGeometry().copy(quad), plates = new T.InstancedBufferGeometry().copy(sheet);
@@ -218,8 +222,10 @@ export function createBell() {
   let clock = 0, fresh = true;
   return {
     mesh: group, crew,
+    /** The ground moved under the hand, or under the hull: where they have been moves with it. */
+    shift(hx, hy, ux = hx, uy = hy) { for (const p of u.trail.value) { p.x += hx; p.y += hy; p.z += ux; p.w += uy; } },
     /**
-     * rings: up to eight of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow, rise } in metres.
+     * rings: up to eight of { x, y, r, hole, at, light, draw, ripple, sx, sy, whole, spin, grow, rise, high } in metres.
      * parts: how many groups each ring wants, in the order of the rings. Whoever has to move swims there.
      */
     update({ t, dt, hand, hull, rings, wants, ppm, size = 1.25, swim = 0.34, heart = 1 }, width, height) {
@@ -236,6 +242,7 @@ export function createBell() {
         u.shape.value[i].set(q.x, q.y, q.r, q.hole ?? 0.8);
         u.grow.value[i] = q.grow ?? 0;
         u.rise.value[i] = q.rise ?? 0;
+        u.high.value[i] = q.high ?? 0;
         u.mood.value[i].set(q.at ?? FREE, q.light ?? 1, q.draw ?? 0, q.ripple ?? 1);
         u.pull.value[i].set(q.sx ?? 0, q.sy ?? 0, q.whole ?? 1, q.spin ?? 0.12);
       });

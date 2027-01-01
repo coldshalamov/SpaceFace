@@ -7,9 +7,9 @@ const ease = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v);
 export const BELL = 15, RISE = 9;
 
 /** A ring lies in the flight plane. To look round on the glass it has to be stretched away from the camera. */
-export function roundOnGlass(camera, hand, r) {
-  const e = camera.matrixWorld.elements, x = hand.x - e[12], y = hand.y + e[14], n = Math.hypot(x, y);
-  const k = Math.min(6, Math.hypot(n, e[13]) / Math.max(1, e[13])), l = (k - 1) / (1 + 0.45 * k);
+export function roundOnGlass(camera, hand, r, high = 0) {
+  const e = camera.matrixWorld.elements, x = hand.x - e[12], y = hand.y + e[14], n = Math.hypot(x, y), up = Math.max(1, e[13] - high);
+  const k = Math.min(6, Math.hypot(n, up) / up), l = (k - 1) / (1 + 0.45 * k);
   return n < 0.01 ? { r } : { r: r / (1 - 0.45 * l), sx: l * x / n, sy: l * y / n };
 }
 
