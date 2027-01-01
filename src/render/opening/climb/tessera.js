@@ -60,7 +60,7 @@ export async function tessera(root,kit) {
       const r=s.runner;
       gate.position.set(r.x,r.y,r.z);
       const t=now-s.graze;
-      buckle(s.graze ? t : 0);
+      buckle(s.graze ? t : -1);
       if(s.graze) {
         const f=T.MathUtils.smoothstep(t,0,.38);
         rail.rotation.set(f*.41,f*1.12,-f*.34);

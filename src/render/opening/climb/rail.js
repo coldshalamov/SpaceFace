@@ -34,7 +34,7 @@ export function runner(parent,kit) {
   const cracks=mesh(parent,stock,hot);
   return t=>{
     const f=T.MathUtils.smoothstep(t,0,.24);
-    cracks.visible=t<4;
+    cracks.visible=t>=0 && t<4;
     beam.morphTargetInfluences[0]=cracks.morphTargetInfluences[0]=f;
     hot.color.setScalar(4*(1-T.MathUtils.smoothstep(t,0,4))**3);
   };
