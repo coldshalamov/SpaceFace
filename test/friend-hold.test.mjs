@@ -2,10 +2,14 @@
 // game: real Rapier, real light crowd, real pilots with their engines on.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { applyFriendHoldFlag } from '../src/core/friendHoldFlag.js';
 import { profileSettingsSnapshot } from '../src/save/profileSettings.js';
 import { serializeSettings } from '../src/save/sections/settings.js';
+import { applyLaneSetting } from '../src/core/simLaneSharedCommands.js';
+import { resolveDomainValue } from '../src/sim/runtime/simReadModel.js';
+import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { holdRig } from './helpers/holdRig.mjs';
 
 const FOUR = [[200, 0], [230, 60], [180, -70], [260, -20]];
@@ -85,4 +89,35 @@ test('the switch is for one launch: not in the profile, not in a save', () => {
   assert.equal('friendHoldLaunch' in profileSettingsSnapshot(state.settings).gameplay, false);
   assert.equal('friendHoldLaunch' in serializeSettings({ state }).gameplay, false);
   assert.equal(state.settings.gameplay.friendHoldLaunch, true, 'the live run keeps it');
+});
+
+test('the page draws the knot and the throw from what the simulation publishes', async () => {
+  const rig = await holdRig({ on: false });
+  const scene = new THREE.Scene(), fx = new PowerFx(scene, {});
+  try {
+    applyFriendHoldFlag({ settings: { gameplay: {} } }, '?friendHold=1',
+      (_, key, value) => applyLaneSetting(rig.state, key, value)); // as the page's command reaches the worker
+    for (const [x, z] of FOUR) rig.light('wasp_swarmer', x, z);
+    rig.hand = { x: 215, z: 0 };
+    rig.step(6);
+    const draw = () => {
+      const fields = structuredClone(resolveDomainValue(rig.state, 'fields'));
+      fx.update(1 / 60, { ...rig.state, fields, render: { meshes: new Map() } });
+      return [fields.hold, fx.sheets.sustainedCursor];
+    };
+    const [none, bare] = draw();
+    assert.equal(none, undefined, 'nothing extra is sent before the first catch');
+    rig.press(1);
+    rig.step(50);
+    const [hold, held] = draw();
+    assert.equal(hold.held.length, 4);
+    assert.equal(held - bare, 4 * 4 + 1, 'four cups of four strokes and the line from the bow');
+    rig.press(2);
+    rig.step();
+    const [thrown, after] = draw();
+    assert.equal(thrown.held.length, 0);
+    assert.equal(thrown.thrown.length, 4, 'the throw is drawn on the four that left');
+    assert.equal(fx._holdThrew, thrown.threwAt);
+    assert.ok(after < held, 'the cups are gone');
+  } finally { fx.dispose(); rig.done(); }
 });
