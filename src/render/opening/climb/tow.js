@@ -1,8 +1,29 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at, hull, mesh } from '../well/kit.js';
 import { shedding } from './shed.js';
 import { looseBoot } from '../people.js';
 import { teague } from '../cabinet/teague.js';
+
+// Baked stencil bars on the back of Alder's drawer, 019.
+function numberPlate(parent,kit) {
+  const plate=at(parent,new T.Group());
+  mesh(plate,new T.BoxGeometry(2.9,1.32,.09),kit.dark);
+  const bars=[];
+  ['abcdef','bc','abcdfg'].forEach((digits,i)=>{
+    for(const k of digits) {
+      const x='abcdefg'.indexOf(k);
+      const across=x===0 || x===3 || x===6;
+      const bar=new T.BoxGeometry(across?.51:.11,across?.11:.45,.04);
+      bars.push(bar.translate(.81*(i-1)+[0,.25,.25,0,-.25,-.25,0][x],
+        [.49,.25,-.25,-.49,-.25,.25,0][x],.06));
+    }
+  });
+  mesh(plate,mergeGeometries(bars),kit.white);
+  plate.position.set(0,.23,3.08);
+  plate.rotation.x=-.23;
+  return plate;
+}
 
 // One reeved cable. The bow straightens as the winch takes up slack.
 function cable(parent,material,radius) {
@@ -40,7 +61,10 @@ export async function towView(root,kit) {
   // Fixed shot distance. Keep the selected casting in the rehearsal draw.
   const bus=at(scene,tug.root.levels[1].object);
   const alder=at(scene,new T.Group());
-  alder.add(drawer);
+  const badge=numberPlate(alder,kit);
+  const casing=at(alder,new T.Group());
+  casing.add(drawer);
+  casing.rotation.y=1.57;
   drawer.traverse(m=>{
     if(!m.isMesh) return;
     m.material=m.material.clone();
@@ -51,10 +75,13 @@ export async function towView(root,kit) {
   const wire=kit.yellow.clone();
   wire.emissive.setHex(0x693007);
   const tail=new T.CatmullRomCurve3([[1,.7,0],[.5,.9,1.6],[-.8,.5,2.4],[-1.4,-.4,2.7]].map(v=>new T.Vector3(...v)));
-  const pendant=at(alder,new T.Group(),1,.7,0);
+  const pendant=at(casing,new T.Group(),1,.7,0);
   for(const point of tail.points) point.sub(pendant.position);
   mesh(pendant,new T.TubeGeometry(tail,16,.045,6),wire);
-  mesh(pendant,new T.SphereGeometry(.15,8,5),kit.amber,-2.4,-1.1,2.7);
+  const bulb=mesh(pendant,new T.SphereGeometry(.23,8,5),kit.amber,-2.4,-1.1,2.7);
+  const flare=at(pendant,new T.Sprite(new T.SpriteMaterial({map:kit.map,color:0xffaf52,
+    blending:T.AdditiveBlending,transparent:true,depthWrite:false})));
+  flare.position.copy(bulb.position);
   at(scene,boot);
   boot.scale.setScalar(2.4);
   const core=mesh(scene,new T.IcosahedronGeometry(.46,1),kit.amber);
@@ -79,7 +106,13 @@ export async function towView(root,kit) {
     bus.rotation.z=.014*s.bus.vel.x;
     alder.position.copy(s.alder.pos);
     alder.position.y=2.4+2*T.MathUtils.smoothstep(s.height,4100,4500);
-    alder.rotation.set(.23,1.57,.48+.15*Math.sin(age));
+    const free=s.parted ? (s.end??now)-s.parted : 0;
+    const far=T.MathUtils.smoothstep(free,.16,.72);
+    alder.rotation.set(.12+free*.28,.14*Math.sin(age)+free*.6,.18*Math.sin(age)+free*.4);
+    badge.visible=bulb.visible=flare.visible=free<.51;
+    flare.scale.setScalar(2+5*Math.exp(-((free-.12)**2)/.004));
+    alder.scale.setScalar(1+.18*T.MathUtils.smoothstep(s.height,4000,4500));
+    bus.visible=free<.29;
     pendant.rotation.x=.18*Math.sin(age*3.1)+.32*Math.sin(5*Math.max(0,(s.end??now)-(s.parted??now)));
     const pull=T.MathUtils.smoothstep(now-(s.boot??now),0,.67);
     const send=T.MathUtils.smoothstep(now-(s.thrown??now),0,.62);
@@ -106,7 +139,10 @@ export async function towView(root,kit) {
     spots[0].position.copy(lamp);
     spots[0].target.position.copy(p);
     spots[0].intensity=age<3.85?12500:0;
-    spots[1].intensity=0;
+    spots[1].position.copy(alder.position);
+    spots[1].position.y+=3;
+    spots[1].target.position.copy(p);
+    spots[1].intensity=free>0 ? 12000*(1-far) : 0;
   };
   return Object.assign(draw,{dispose:tug.dispose});
 }

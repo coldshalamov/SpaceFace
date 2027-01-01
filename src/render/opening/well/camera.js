@@ -12,11 +12,23 @@ export function followDrawer(camera, site) {
       const swing=T.MathUtils.smoothstep(elapsed,2.3,9);
       const a=Math.PI*(1-swing);
       const close=T.MathUtils.smoothstep(elapsed,3,8);
-      const radius=71-53*close;
+      const radius=71-53*close+6*T.MathUtils.smoothstep(b.height,4200,4550);
       const tug=now-(b.caught??now);
       const recoil=3*Math.sin(tug*9)*Math.exp(-tug*3);
       camera.position.set(pos.x+radius*Math.sin(a),-11+19*swing,pos.z+radius*Math.cos(a)+recoil);
       camera.lookAt(pos.x-3*swing,10*(1-swing)+swing,pos.z+31*(1-swing)-13*swing);
+      if(b.parted) {
+        // The painted gap sits just below the sun at (.758,.28) on the glass.
+        const lift=T.MathUtils.smoothstep((b.end??now)-b.parted,.08,.84);
+        const q=b.alder.pos;
+        const dx=q.x-camera.position.x, dz=camera.position.z-q.z;
+        const pitch=Math.atan2(camera.position.y-4.4,Math.hypot(dx,dz));
+        const tan=Math.tan(camera.fov*Math.PI/360);
+        camera.rotation.order='YXZ';
+        camera.rotation.set(-T.MathUtils.lerp(Math.atan2(7,Math.hypot(3,37)),
+          pitch+Math.atan(.44*tan),lift),T.MathUtils.lerp(Math.atan2(3,37),
+          Math.atan(.516*tan*camera.aspect)-Math.atan2(dx,dz),lift),0);
+      }
       camera.updateMatrixWorld();
       return camera.position.distanceTo(pos);
     }

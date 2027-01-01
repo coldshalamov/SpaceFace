@@ -20,7 +20,7 @@ export function tow(site,dt,input) {
   c.now=now;
   if(b.parted) {
     // Nothing can touch the drawer during this crossing. Only we brake.
-    drive(p,0,-24,dt*5);
+    drive(p,0,-24,dt*2.5);
     advance(p,dt);
     advance(bus,dt);
     advance(alder,dt);
