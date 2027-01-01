@@ -226,6 +226,15 @@ test('the freshly killed Swarm hull borrows only resident plates until its dead 
     assert.equal(detachBoundaryResolvingMarker(root), true);
     assert.equal(root.children.length, 0);
     assert.equal(root.__sfResidentLoan, held, 'first committed draw can still borrow the same silhouette');
+
+    // A ship killed in Adventure is the same ship: its own paint while the burnt body is fitted, not a pale ghost.
+    delete entity.data.runCohort;
+    const kept = pose();
+    assert.deepEqual(kept.children.map(mesh => mesh.name), ['PressureDeck']);
+    assert.equal(kept.children[0].material, paint);
+    // A wreck met long after has no flown hull in memory. It still shows its shape.
+    uploaded = false;
+    assert.equal(pose().name, 'AuthoredResolvingStandIn');
   } finally {
     setBoundaryStandInResolver(null);
     setStandInUploadRenderer(null);

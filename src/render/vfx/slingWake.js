@@ -40,6 +40,7 @@ class Burn {
   light(body, grade, dv, core, edge) {
     const onTime = grade > 0.95, size = clamp01(dv / 220);
     this.start(body, core, edge);
+    this.ease = 0.5;
     this.power = onTime ? 1 : 0.45 * grade;
     this.burnS = onTime ? 0.2 + 0.16 * size : 0.1;
     this.reach = (body.radius || 8) * (onTime ? 1.4 + 2.2 * size : 0.9);
@@ -70,8 +71,8 @@ class Burn {
       trail.update(dt, null, env);
       return;
     }
-    // Hard on, then eased off over the last half: the burn ends in a point and not in a cut.
-    const heat = this.power * Math.min(1, left * 2);
+    // Hard on, then eased off (`ease`, the share of it that fades): the burn ends in a point and not in a cut.
+    const heat = this.power * Math.min(1, left / this.ease);
     this.push(heat);
     env.dash = this.power > 0.9 ? heat : 0;
     nozzle.aftX = -dx; nozzle.aftZ = -dz; nozzle.y = y;
@@ -106,7 +107,8 @@ class Blast extends Burn {
     this.dx = Math.cos(heading);
     this.dz = Math.sin(heading);
     this.power = 0.3 + 0.7 * p;
-    this.burnS = 0.04 + 0.07 * p;
+    this.ease = 1;
+    this.burnS = 0.05 + 0.08 * p;
     this.reach = r * (0.3 + 1.05 * p);
     this.throat = Math.max(1, Math.min(5.5, r * 0.34)) * (0.22 + 0.78 * p);
     env.trailRadiance = (0.9 + 2.3 * p) * dim;

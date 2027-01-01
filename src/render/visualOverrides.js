@@ -891,9 +891,11 @@ export function materializeBoundaryResolvingMarker(boundary) {
   const standInFile = data.boundaryResolvingStandInFile;
   // Swarm kill debris can collide immediately. Only a flown hull can
   // substitute its own resident, unpowered plates for the warmed marker.
-  const swarmKillDebris = entity?.type === 'wreck'
-    && entity.data?.runCohort === 'survival' && entity.data.persistenceOwner === 'aftermathWrecks';
-  const flownHull = swarmKillDebris && (entity.data.hulkVisual || entity.data.hulkOfDefId)
+  const killDebris = entity?.type === 'wreck' && entity.data?.persistenceOwner === 'aftermathWrecks';
+  const swarmKillDebris = killDebris && entity.data.runCohort === 'survival';
+  // A ship killed in any mode keeps the paint it flew in. Without its side's colours the plain stand-in
+  // is a whole pale ship where one was just broken, and reads as a ghost of it.
+  const flownHull = killDebris && (entity.data.hulkVisual || entity.data.hulkOfDefId)
     && !entity.data.fracturePiece && standInFile?.startsWith('wholeships/');
   const resolveStandIn = swarmKillDebris && !flownHull ? null : boundaryStandInResolver;
   // Use only the boundary's own authored record for a temporary silhouette.
@@ -906,8 +908,10 @@ export function materializeBoundaryResolvingMarker(boundary) {
       // A malformed record's stand-in build must not throw into the submit row — a thrown
       // materialize faults the seat every frame, quarantines it, and leaves the pending
       // body invisible for good. The abstract marker still gives the player an affordance.
-      try { marker = lodStandInFor(entity, record, flownHull ? { ...standInTarget, flownHull: true } : standInTarget); }
-      catch { marker = null; }
+      try {
+        marker = lodStandInFor(entity, record, flownHull ? { ...standInTarget, flownHull: true } : standInTarget)
+          || (flownHull && !swarmKillDebris ? lodStandInFor(entity, record, standInTarget) : null);
+      } catch { marker = null; }
     }
   }
   if (!marker) {
