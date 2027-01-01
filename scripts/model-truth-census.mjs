@@ -329,6 +329,7 @@ const releasedSolids = {
   place_container_rack: '7ac23e3f98ff360e854cdb613fd76dd58d54032afbbd9dd89accf570da1a33d8',
   place_conveyor_truss: 'd4af7c2056219e84353a169cba2e47ff0a7f779490082a140a6a6a58d4373737',
   place_transfer_arm: 'b5f3b02955224c3b66087912f83d4999fb4c284f29df0ff6df34973329b0bd0b',
+  place_radiator_bank: '0dd091aa1462e500a289383a81d02614f99e9681b4327f084c23cc64108346ec',
 };
 function releasedStructure(id) {
   if (!Object.hasOwn(releasedSolids, id)) return null;

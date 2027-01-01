@@ -6304,8 +6304,8 @@
       "slot": "place",
       "releaseAssetId": "place_radiator_bank",
       "sourceUrl": "assets/ships/release/parts/places/place_radiator_bank.glb",
-      "releaseSha256": "c6a6b0e9d08335eee0b466a6edf68faa3b12816d67555697791de7c985b3191b",
-      "releaseBytes": 561320,
+      "releaseSha256": "43bb6f97b72be8204e4fe29b017873e2ae0fac3a5e5f5effe3f96ce74f91b1e3",
+      "releaseBytes": 445216,
       "rootNode": "SF_PLACE_RADIATOR_BANK_ROOT",
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
@@ -6317,11 +6317,11 @@
       "outputDir": "assets/ships/release/render-packages/radiator-bank",
       "metadataUrl": "assets/ships/release/render-packages/radiator-bank/render-package.json",
       "sharedKtx2Hashes": [
+        "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
         "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
         "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
       ]
     },

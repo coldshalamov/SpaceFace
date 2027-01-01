@@ -2681,14 +2681,19 @@
       "kind": "part:places",
       "source": "assets/ships/parts/places/place_radiator_bank.glb",
       "release": "assets/ships/release/parts/places/place_radiator_bank.glb",
-      "sourceSha256": "b323b511ab6da90498f6df54c63535f23772af21e53808968aea045f5993aa35",
-      "releaseSha256": "c6a6b0e9d08335eee0b466a6edf68faa3b12816d67555697791de7c985b3191b",
-      "sourceBytes": 1057068,
-      "releaseBytes": 561320,
+      "sourceSha256": "bf6f46d893ed7a97b02b7d6c21810e3fba0b1c2cf0fff68a53c7c06ffd5ef9f2",
+      "releaseSha256": "43bb6f97b72be8204e4fe29b017873e2ae0fac3a5e5f5effe3f96ce74f91b1e3",
+      "sourceBytes": 1337404,
+      "releaseBytes": 445216,
       "textures": 6,
       "ktx2Textures": 6,
-      "meshoptBufferViews": 75,
-      "contractNodeCount": 19
+      "meshoptBufferViews": 73,
+      "contractNodeCount": 19,
+      "textureProfiles": {
+        "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+        "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
+        "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
+      }
     },
     {
       "id": "place_scrap_cage",

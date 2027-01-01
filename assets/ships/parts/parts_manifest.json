@@ -3948,8 +3948,8 @@
       "category": "places",
       "priority": "P2",
       "file": "places/place_radiator_bank.glb",
-      "tris": 9252,
-      "bytes": 1057068,
+      "tris": 9968,
+      "bytes": 1337404,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
