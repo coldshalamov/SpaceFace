@@ -112,8 +112,8 @@ export const missionStoryOps = {
       : reason === 'wreck_expired' ? 'Claim expired.' : 'Pod lost.';
     this.bus.emit('comms:popup', {
       id: 'wreck_claim', sender: 'CLAIMS', category: 'story', ttl: 6, persist: true,
-      text: reason ? `${result} ${m.reward_cr} cr left with the wreck. No further charge.`
-        : `Pod recovered. ${m.reward_cr} cr of your berth fee returned.`,
+      text: reason ? `${result} You missed the ${m.reward_cr} cr refund. No extra charge.`
+        : `Pod recovered. ${m.reward_cr} cr of your recovery fee refunded.`,
     });
   },
 

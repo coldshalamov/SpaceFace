@@ -27,12 +27,16 @@ export const WRECK_LOSS_FRAC = 0.15;
 export const WRECK_REEL_WU = 60;
 
 export function playerWreckOffer(marker, receipt, priorMissionId) {
-  const reward = receipt.wreckStakeCr;
-  const brief = `Beat the salvor. Reel your pod within ${WRECK_REEL_WU} m in 3 min for ${reward} cr back.`;
+  const stake = receipt.wreckStakeCr;
+  // Legacy receipts may only know the refundable amount.
+  const fee = Number(receipt.costCr);
+  const paid = Number.isFinite(fee) && fee >= stake;
+  const cost = paid ? `You paid a ${fee} cr recovery fee. ` : '';
+  const brief = `${cost}Beat the salvor and reel your pod within ${WRECK_REEL_WU} m in 3 min for a ${stake} cr refund.`;
   return {
-    type: 'wreck_recovery', title: 'Finder’s fee', brief, summary: brief,
+    type: 'wreck_recovery', title: 'Recover your pod', brief, summary: brief,
     stationId: receipt.stationId, destSectorId: marker.sectorId,
-    duration_s: 180, reward_cr: reward, collateral_cr: 0, riskTier: 0,
+    duration_s: 180, reward_cr: stake, collateral_cr: 0, riskTier: 0,
     params: { wreckPos: { x: marker.pos.x, z: marker.pos.z }, priorMissionId },
   };
 }
