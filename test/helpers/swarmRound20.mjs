@@ -7,7 +7,9 @@ import { pathToFileURL } from 'node:url';
 import { telekinesisEligible, telekinesisPlateBody } from '../../src/data/telekinesis.js';
 import { swarmCourseFor } from '../../src/data/swarmCourse.js';
 import { swarmKillClass } from '../../src/systems/survivalRewards.js';
-import { gunLead, passAcross } from './swarmGunPass.mjs';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { foundryHallRoute } from '../../src/data/foundryHall.js';
+import { gunLead, passAcross, steer } from './swarmGunPass.mjs';
 import { compareHaul } from './swarmHaulPilot.mjs';
 import { watchKills } from './swarmLoadApproach.mjs';
 const wave = 20, seed = 73311, hullId = 'ship_hornet', arenaId = 'helios_core';
@@ -60,7 +62,10 @@ export async function roundTwenty(play = 'deliver') {
     watchYardmasterReceipts(h, row);
     const finish = watchKills(h, row), flank = passAcross(h);
     const start = state.tick, range = e => Math.hypot(e.pos.x - pilot.pos.x, e.pos.z - pilot.pos.z);
-    let firing = false, nextBox = 0;
+    const hall = activeFoundryHall(state), lane = hall?.freightLane?.at, waypoint = {};
+    const intercept = lane && { x: lane.x - 260, z: lane.z + 90 };
+    let crossing = play === 'deliver' && !!intercept, firing = false, nextBox = 0;
+    row.closestCar = null;
     row.attempts = 0;
     row.casts = [];
     h.bus.on('telekinesis:cast', e => {
@@ -74,10 +79,11 @@ export async function roundTwenty(play = 'deliver') {
       // Give a passing container a push toward the crane. Lead the
       // second corner as the car moves during the mouse drag.
       if (play === 'deliver' && boss && !staggered && i >= nextBox && (state.player.telekinesis?.readyAt ?? 0) <= state.simTime) {
-        const box = state.entityList.filter(e => (e.data?.freightString != null || e.type === 'container')
+        const cars = state.entityList.filter(e => (e.data?.freightString != null || e.type === 'container')
           && e.pos && e.vel && e.collides !== false && !e._haul && telekinesisEligible(e, pilot.id)
-          && !telekinesisPlateBody(e, pilot.id) && range(e) < 430)
-          .sort((a, b) => Math.hypot(a.pos.x - boss.pos.x, a.pos.z - boss.pos.z)
+          && !telekinesisPlateBody(e, pilot.id));
+        for (const car of cars) row.closestCar = Math.min(row.closestCar ?? Infinity, Math.round(range(car)));
+        const box = cars.filter(e => range(e) < 430).sort((a, b) => Math.hypot(a.pos.x - boss.pos.x, a.pos.z - boss.pos.z)
             - Math.hypot(b.pos.x - boss.pos.x, b.pos.z - boss.pos.z))[0];
         if (box) {
           if (firing) {
@@ -103,7 +109,14 @@ export async function roundTwenty(play = 'deliver') {
       else if (staggered) target = boss;
       else if (boss.hull > boss.hullMax * 0.12) target = foes[0];
       else target = foes.find(e => e !== boss); // hold the finish for the window; work escorts meanwhile
-      if (target && i % 6 === 0) flank(target, i % 360 < 180 ? 1 : -1);
+      if (crossing && (i >= 3600 || row.attempts || staggered)) {
+        for (const key of ['KeyW', 'KeyA', 'KeyD', 'KeyX']) h.up(key);
+        crossing = false;
+      }
+      if (crossing) {
+        if (i % 6 === 0) steer(h, foundryHallRoute(hall, pilot.pos.x, pilot.pos.z, intercept.x, intercept.z, waypoint)
+          ? waypoint : intercept);
+      } else if (target && i % 6 === 0) flank(target, i % 360 < 180 ? 1 : -1);
       const aim = target && aimAt(gunLead(h, target));
       if (firing !== !!target) { firing = !!target; send({ type: firing ? 'mousedown' : 'mouseup', button: 0, cursorWorld: aim || aimAt(pilot.pos) }); }
       step();

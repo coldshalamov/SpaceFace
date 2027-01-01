@@ -37,6 +37,15 @@ For a new play session, let someone choose the move. Watch where they look, whet
 
 ---
 
+### What to try after the first complete comparison
+
+[All 48 questions on f6b6eafbbd](https://github.com/coldshalamov/SpaceFace/actions/runs/53140886850) used the same build. Run `node scripts/ci/look.mjs umbrella anchor law yardmaster wasp-wall sale tailgate --run=53140886850 --json` for the seven missing payoffs. A finished report can contain a lost fight.
+
+- **Find the fight.** The first Warden was 1,010 units away at 2.52 seconds. Three other ships died first. Both Anchor pilots died. Check the opening sightline and the route to cover before adding enemies.
+- **Make the crossing count.** The Law pilot tried 29 shoves without a lethal train hit. A waiting Lawman is 70 units off the rail, still outside contact. The Yardmaster pilot never attempted a cast. The Round 27 Bruiser rode from tick 1,200 to 3,553 and stepped down alive. Check the approaches to the train before changing freight damage.
+- **Survive the trick.** A packed Wasp killed a Bruiser in Round 21. The Hornet then died. In Round 24, the early buyer fitted a Gravity Marker at 8.88 seconds and died. The late buyer survived with one paid stop after starting at 60 seconds. Try starting at 45.
+- **Compare intent with outcome.** Guns alone paid 130 in Round 26 and 140 in Round 28. The deliberate routes died. In Round 29 both earned 145 without a confirmed detonation. On the same seed the thrown asteroid, returned crown and stern hit each earned their own bonuses. Keep these as controls when changing the room.
+
 ## Part A · Conventions every room uses
 
 ### A1. What a round row carries

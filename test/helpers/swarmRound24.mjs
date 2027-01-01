@@ -89,8 +89,8 @@ export async function roundTwentyFour(play = 'buy') {
         flank = passAcross(h);
         hunt = null;
       }
-      // Keep the opening gun until the last 30 seconds on the late pass.
-      const shopping = play === 'buy' || (play === 'late' && i >= (SWARM_EMG_SECONDS - 30) * 60);
+      // Keep the opening gun until the last 45 seconds on the late pass.
+      const shopping = play === 'buy' || (play === 'late' && i >= (SWARM_EMG_SECONDS - 45) * 60);
       if (shopping && !hunt && i % 10 === 0 && stops(row).size < 2 && state.render?.swarmTwistChip?.kind === 'sale') {
         const pad = state.entityList.filter(e => {
           const offer = e.data?.swarmFloorPad;
@@ -125,7 +125,7 @@ export async function roundTwentyFour(play = 'buy') {
     row.missed = saleResult(row);
     row.earned = row.missed === null;
     const summary = ['R24 ' + play, row.phase, row.kills + ' kills', row.peakCredits + ' peak Scrap',
-      row.stops + ' paid stops', row.missed ?? rule.line + ' +' + row.bonuses[0].credits + ' Scrap'].join(' · ');
+      row.stops + (row.stops === 1 ? ' paid stop' : ' paid stops'), row.missed ?? rule.line + ' +' + row.bonuses[0].credits + ' Scrap'].join(' · ');
     return { summary, ...row };
   } finally { h.close(); }
 }

@@ -91,6 +91,12 @@ export async function roundTwentyEight(play = 'throw') {
       } else {
         if (!following) {
           if (play === 'throw') {
+            // Three physical kills can land on the swing itself. The gun
+            // pass still needs the rope off, especially with a heavy load.
+            if (state.player.tether?.active) {
+              row.cutAt = i;
+              tap('KeyF', quarry?.pos ?? pilot.pos);
+            }
             for (const k of ['KeyW', 'KeyA', 'KeyD', 'KeyX']) h.up(k);
             send({ type: 'mouseup', button: 0, cursorWorld: aimAt(pilot.pos) });
           }
