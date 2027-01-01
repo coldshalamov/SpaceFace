@@ -18,7 +18,7 @@ import { DT, bootFoundrySwarm, steer } from './helpers/foundryHallRuntime.mjs';
 const FUEL = FOUNDRY_WALLS.find((wall) => wall.id === 'fuel_wall');
 const WALL_HALF = 24;
 const DOOR = FOUNDRY_WALLS.find((wall) => wall.id === 'west_freight');
-const HEARD = ['foundry:wall', 'foundry:strap', 'foundry:lateShips', 'survivalArena:hallBuilt', 'detonator:detonated', 'wreck:settled'];
+const HEARD = ['foundry:wall', 'foundry:strap', 'foundry:lateShips', 'foundry:wayOpen', 'survivalArena:hallBuilt', 'detonator:detonated', 'wreck:settled'];
 
 async function boot(t, startWave, foundryStages = 4, options = {}) {
   const game = await bootFoundrySwarm({ startWave, request: { foundryStages }, ...options });
@@ -483,5 +483,25 @@ test('with its ships dead and its wall up, the stage asks for its late ships unt
     h.step(60 * everyS + 2);
     assert.equal(asked.length, 2, 'and then no more');
     assert.equal(state.run.wave, round);
+  }
+});
+
+test('a pilot who never throws anything is not shut in: the wall goes by itself, and then he is told the way', async (t) => {
+  for (const [round, wallId, everyS, gives, straps] of [[3, 'fuel_wall', 10, 4, 1], [4, 'west_freight', 20, 1, 3]]) {
+    const h = await boot(t, round);
+    const { bus, level, heard } = h;
+    h.player.hull = h.player.hullMax = 1e6;
+    bus.emit('run:waveProgress', { wave: round, remaining: 0, total: 20, completionKind: 'cohort' });
+    h.step(60 * everyS * (gives + straps - 1) - 5);
+    assert.equal(level.wallState(wallId), 'live', 'not before its time');
+    assert.deepEqual(heard['foundry:strap'].map((p) => p.left), straps === 3 ? [2, 1] : []);
+    h.step(10);
+    assert.equal(level.wallState(wallId), 'open');
+    const fell = heard['foundry:wall'].at(-1);
+    assert.deepEqual([fell.wallId, fell.to, fell.how, fell.byPilot], [wallId, 'open', 'gave', false]);
+    assert.equal(heard['foundry:lateShips'].length, gives + straps - 1, 'and nobody more is sent for');
+    bus.emit('run:waveProgress', { wave: round, remaining: 0, total: 20, completionKind: 'cohort' });
+    h.step(60 * 40, () => { for (const e of h.state.entityList) if (e.type === 'ship' && e.id !== h.player.id) e.alive = false; });
+    assert.deepEqual(heard['foundry:wayOpen'].map((p) => p.serial), round === 4 ? [0, 1] : [], 'twice, and only where he has to fly through');
   }
 });

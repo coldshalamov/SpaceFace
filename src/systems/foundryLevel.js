@@ -18,6 +18,9 @@
 // a shot is no body, so no gun ever opens one. When a stage's ships are all dead and its wall still stands, the
 // keeper asks the round planner for the stage's late ships, now and every `everyS` until it falls:
 //   foundry:lateShips { stageId, wallId, cast, serial, pays, wave, t }
+// After a few askings (`late.gives`) the wall goes by itself, a strap at a time if it has straps, `how` 'gave'.
+// A stage that ends by flying through tells a pilot who is left alone with the way open, twice:
+//   foundry:wayOpen { stageId, wallId, serial, wave, t }
 
 import { faceNormal, wallGap } from '../combat/coverBreak.js';
 import { haulCarriedBy, ownMassOf, pilotJustThrew, weighHaul } from '../combat/haulState.js';
@@ -47,6 +50,8 @@ const BREAKABLE = new Map(foundryInnerWalls().filter((piece) => PLACES.get(piece
 const SITE = { x0: FOUNDRY_SAFE_ROOMS.weighbridge.shutter - 48, x1: FOUNDRY_STAGE_PLACES.yard.x1 + 124, z0: 240, z1: FOUNDRY_STAGE_PLACES.yard.z1 + 48 };
 /** This wall shuts nobody in and stands off the rail, so it is the last one up: with none, the site is gone. */
 const LAST_WALL = 'west_middle';
+/** With the way open and nobody left, he is told after so long, and once more. */
+const WAY_OPEN_S = [8, 24];
 const outOfSight = (x, z, box) => Math.hypot(Math.max(0, box.x0 - x, x - box.x1), Math.max(0, box.z0 - z, z - box.z1)) > OUT_OF_SIGHT_WU;
 const WALL_BOXES = new Map(FOUNDRY_WALLS.map(({ id, x, z, half }) => [id, { x0: x - 24, x1: x + 24, z0: z - half, z1: z + half }]));
 /** Is this a ship going where its own engines take it, and not where somebody sent it? */
@@ -71,6 +76,9 @@ export function createFoundryLevel(room) {
   // The straps gone from this hall's door, and the bodies that broke them. Each breaks one, however often it lands.
   let straps = { hall: null, gone: 0, by: new WeakMap() };
   let late = null;
+  // Since when he has had the way open and nobody to fight, and how often he has been told.
+  let alone = { since: null, told: 0 };
+  let nobody = false;
   // The walls outlive their last stage until the pilot is away from them.
   let leaving = false;
   // The loose pieces of rounds that are over, { body, life }: each stays until he cannot see it go.
@@ -170,9 +178,32 @@ export function createFoundryLevel(room) {
     }
   }
 
+  /** Nobody has the key, so the wall does a share of it by itself, from the far side. True once it is open. */
+  function giveWay(state, hall, wallId) {
+    const wall = PLACES.get(wallId);
+    const hit = { hitX: hall.at.x + wall.x, hitZ: hall.at.z + wall.z, dirX: 1, dirZ: 0 };
+    if (!wall.key.straps) return openWall(hall, wallId, 'gave', hit);
+    const held = strapsOf(hall);
+    if (++held.gone >= wall.key.straps) return openWall(hall, wallId, 'gave', hit);
+    room.bus?.emit?.('foundry:strap', { wallId, left: wall.key.straps - held.gone, ...hit, bodyId: null, speed: 0, mass: 0, byPilot: false,
+      wave: state.run.wave, t: state.simTime });
+    return false;
+  }
+
+  function sayWayOpen(state, hall) {
+    if (stage.ending.kind !== 'fly_through' || !nobody || state.run.phase !== 'active' || hall.walls[stage.ending.wall] !== 'open') {
+      alone.since = null;
+      return;
+    }
+    alone.since ??= state.simTime;
+    if (!(state.simTime - alone.since >= WAY_OPEN_S[alone.told])) return;
+    room.bus?.emit?.('foundry:wayOpen', { stageId: stage.id, wallId: stage.ending.wall, serial: alone.told++, wave: stage.round, t: state.simTime });
+  }
+
   function askForLateShips(state, hall) {
     if (!late || state.run.phase !== 'active' || state.simTime < late.at || hall.walls[stage.ending.wall] === 'open') return;
     late.at = state.simTime + stage.late.everyS;
+    if (late.serial >= stage.late.gives && giveWay(state, hall, stage.ending.wall)) return;
     room.bus?.emit?.('foundry:lateShips', { stageId: stage.id, wallId: stage.ending.wall, cast: stage.late.cast, serial: late.serial++,
       pays: false, wave: stage.round, t: state.simTime });
   }
@@ -276,6 +307,8 @@ export function createFoundryLevel(room) {
     startStage(round, part = 1) {
       stage = foundryStageAt(foundryLevelOf(room.state?.run), round, part);
       late = null;
+      alone = { since: null, told: 0 };
+      nobody = false;
       safeRoom.reset();
       follow(round, part, false);
       gateLamp.start(stage, hallNow());
@@ -330,6 +363,7 @@ export function createFoundryLevel(room) {
       if (hall?.walls) {
         blowUp(hall);
         askForLateShips(state, hall);
+        sayWayOpen(state, hall);
       }
       blasts.length = 0;
       if (left.length) clearLeft(state);
@@ -358,6 +392,7 @@ export function createFoundryLevel(room) {
 
     /** The round's count (`run:waveProgress`). Late ships raise it again, and the stage's own stay dead. */
     noteProgress({ wave, remaining }) {
+      if (stage && wave === stage.round) nobody = remaining === 0;
       if (remaining === 0 && !late && stage?.late && wave === stage.round) late = { at: room.state.simTime, serial: 0 };
     },
 

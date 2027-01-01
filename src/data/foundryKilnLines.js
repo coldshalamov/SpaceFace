@@ -22,6 +22,19 @@ export const FOUNDRY_KILN_LINES = Object.freeze({
     'Crane’s full. Door’s shut. Work it out.',
     'Heavier, darling. It’s only a door.',
   ]),
+  // The door is down and the room is empty: where to go, for a pilot who is waiting for more.
+  'story:wayOpen': story('foundry:wayOpen', { wallId: 'west_freight', serial: 0 }, [
+    'Door’s open, darling. After you.',
+    'That hole’s for you. Fly through it.',
+    'You made a hole. Use it.',
+    'He left it open. Your turn.',
+  ]),
+  'story:wayOpenStill': story('foundry:wayOpen', { wallId: 'west_freight', serial: 1 }, [
+    'Follow the rails past the broken door.',
+    'Where the train came from. That way.',
+    'Along the rails, darling. Through the hole.',
+    'The rails go out. So do you.',
+  ]),
   'story:trainComes': story('freight:train', { phase: 'running', wave: 4 }, [
     'He only ever needed a door.',
     'Years late, and still no brakes.',

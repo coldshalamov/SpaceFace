@@ -92,7 +92,9 @@ const undecided = (count, from = null) => ({ enemyId: null, count, from });
  *   fly_through  the pilot crosses the line of `wall`, going the way of `toward` (the sign of x)
  *   boss_dead    `boss` is dead (an id in SWARM_BOSS_ROTATION)
  *   delivered    `what` is set down in `room`
- * `late`: the cast is spent and the wall still stands, so these come every `everyS`. They pay nothing.
+ * `late`: the cast is spent and the wall still stands, so these come every `everyS`. They pay nothing. `gives`: from
+ * that asking on, counted from 0, the wall gives way a little by itself each time, one strap or all of it, so a pilot
+ * who only shoots is never shut in. The fuel behind the one has been cooking all along; the train leans on the other.
  * `seconds` and `dies` (the share of pilots who start the stage and die in it) are targets, never rules.
  * `safeRoom` follows the stage. Stages 1 to 4 are settled. The rest hold only what the plan fixes.
  */
@@ -112,14 +114,14 @@ const ROWS = [
     killer: 'Darts lighting off round your own haul.',
     cast: [C('detonator_dart', 19), C('reaver_pirate', 1)], room: ['yard'],
     ending: { kind: 'wall_down', wall: 'fuel_wall' },
-    late: { everyS: 10, cast: [C('detonator_dart', 2)] } },
+    late: { everyS: 10, cast: [C('detonator_dart', 2)], gives: 4 } },
   { id: 'mind_the_gap', name: 'Mind the Gap', round: 4, area: 'court', seconds: 55, dies: 0.2,
     idea: 'Carry something worth not wasting: a white-hot load to the freight door.',
     killer: 'The Bruiser, while you are slow and loaded.',
     cast: [C('wasp_swarmer', 21), C('load_tug', 2), C('bruiser_brawler', 1)], room: ['yard', 'hot_crane'],
     ending: { kind: 'fly_through', wall: 'west_freight', toward: -1 },
     // Each of these is also a strap-breaker: the danger brings the key.
-    late: { everyS: 20, cast: [C('bruiser_brawler', 1)] },
+    late: { everyS: 20, cast: [C('bruiser_brawler', 1)], gives: 1 },
     safeRoom: 'weighbridge' },
   { id: 'the_charge', name: 'The Charge', round: 5, area: 'melt', seconds: 40, dies: 0.2,
     idea: 'Stand in front of a column and make the Bruiser miss.',
