@@ -12,7 +12,12 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { anvilThrownDamage } from '../src/data/swarmBossTricks.js';
+import { anvilThrownDamage, swarmBossTrickFor } from '../src/data/swarmBossTricks.js';
+import { createRunState } from '../src/core/runState.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
+import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { swarmBossTricks } from '../src/systems/swarmBossTricks.js';
 
@@ -52,11 +57,11 @@ function seamFixture({ clock = 1000, startedAt = 900, durationTicks = 180, beatI
   sys.helpers = {
     routeCombatDamage: (req) => {
       routed.push(req);
-      return { ok: true, totalApplied: req.packet.damage };
+      return { ok: true, totalApplied: req.packet.channels.kinetic };
     },
   };
   sys._boss = boss;
-  sys._trick = { id: 'capital_boss_anvil' };
+  sys._trick = swarmBossTrickFor('the_anvil');
   sys._wave = 25;
   sys._anvilHitKey = null;
   sys._anvilHitTick = -Infinity;
@@ -64,7 +69,7 @@ function seamFixture({ clock = 1000, startedAt = 900, durationTicks = 180, beatI
     aId: boss.id, bId: rock.id, causalActorId: rock.id,
     preSolveClosingSpeed: speedWu, pos,
   });
-  return { state, boss, rock, routed, contact };
+  return { state, boss, rock, routed, contact, bus: sys.bus };
 }
 
 const sternPos = (offset = 0) => ({
@@ -80,6 +85,30 @@ test('a stern-quarter thrown contact in the recovery pays double the capped mome
   assert.equal(f.contact(sternPos()), true);
   const base = anvilThrownDamage({ massT: 40, speedWu: 300, hullMax: 1200 });
   assert.equal(routedDamage(f), base * 2);
+});
+
+test('the Anvil seam counts at clear only when the pilot sent the rock', () => {
+  const wave = 25;
+  for (const thrown of [false, true]) {
+    const { state, bus, rock, contact } = seamFixture();
+    state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 25 });
+    Object.assign(state.run, { wave, arenaId: 'helios_core', phase: 'active' });
+    let facts;
+    bus.on('swarm:roundFacts', e => { facts = e.facts; });
+    swarmCourseTwists.init({ state, bus, helpers: {}, registry: { get: () => null } });
+    try {
+      bus.emit('run:wavePlanned', { wave, plan: {} });
+      bus.emit('run:waveStarted', { wave });
+      bus.flush();
+      if (thrown) recordImpulseProvenance(rock, {
+        actorId: state.playerId, tag: 'tether_release', appliedTick: state.tick, at: state.simTime,
+      });
+      assert.equal(contact(sternPos()), true);
+      bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', admitted: 1 });
+      bus.flush();
+      assert.equal(swarmCourseFor(wave, state.run.arenaId).flourish.test(facts), thrown);
+    } finally { swarmCourseTwists.destroy(); }
+  }
 });
 
 test('flank and bow contacts in the same window pay the plain momentum damage', () => {
