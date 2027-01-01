@@ -4325,6 +4325,21 @@ export const crucibleResultsScreen = {
   id: 'crucibleResults',
   data: { locked: true },
 
+  // Back points at the way out. Only a fresh acceptance can end a
+  // challenge, take a win instead of playing on, or leave the results screen.
+  onLockedBack(ctx) {
+    if (!this._root || this._runOverDismissed || !runOverPlateIsTop(ctx, this)
+      || (this._runOverKeySpec && runOverLocked(this))) return;
+    this._againQueued = false;
+    const share = this._root.querySelector?.('.is-sharing .sf-runover__share-toggle');
+    const target = this._showRelay || share || this._regions?.back;
+    if (!target || target.disabled || !this._root.contains(target)) return;
+    if (this._showRelay) finishRelayReplay(this, this._root, ctx);
+    else if (share) share.click();
+    target.focus();
+    cue('move');
+  },
+
   // THE INSTANT KILL-CAM (DEMO_READINESS_2026-09-20 §4, "The toy (swarm)"): the results
   // screen stands on the recorded round tail — the last ~5 s of the fight, played once
   // behind the plate. The manager asks this def for a stage spec while the screen is top;
@@ -4585,11 +4600,12 @@ export const crucibleResultsScreen = {
     // the win already banked. The run's phase machine owns the resume; the plate only asks.
     const winOffers = resultWinOffers(result);
     if (winOffers) {
-      let focusWord = null;
+      let focusWord = null, back = null;
       for (const offer of winOffers) {
         const button = addWord(word(offer.label, 'k-word--emph'
           + (offer.id === 'keep_going' ? ' k-word--primary' : '')));
         if (offer.id === 'keep_going') focusWord = button;
+        else back = button;
         button.addEventListener('click', () => {
           if (offer.id === 'keep_going') {
             // Pop the plate first so the armory the resume lands on is never covered, then
@@ -4606,7 +4622,7 @@ export const crucibleResultsScreen = {
       }
       foot.appendChild(footWords);
       rootEl.appendChild(foot);
-      this._regions = { title: h, story, ledger, foot, again: focusWord };
+      this._regions = { title: h, story, ledger, foot, again: focusWord, back };
       rootEl.dataset.kReady = '1';
       return;
     }
@@ -4667,7 +4683,7 @@ export const crucibleResultsScreen = {
       for (const child of [...rootEl.children]) if (child !== dialHost) this._dialSeat.observe(child);
       this._dialSeat.observe(rootEl);
     }
-    this._regions = { title: h, story, ledger, foot, again };
+    this._regions = { title: h, story, ledger, foot, again, back: newSeed };
     rootEl.dataset.kReady = '1';
     if (typeof again.focus === 'function') {
       try { again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
@@ -4732,7 +4748,7 @@ export const crucibleResultsScreen = {
     bindRunOverConfirm(this, rootEl, ctx, again);
     injectRunOverLayouts(doc);
     this._dial = null;
-    this._regions = { title, story: note, ledger: null, impact: null, foot, again };
+    this._regions = { title, story: note, ledger: null, impact: null, foot, again, back: hangar };
     rootEl.dataset.kReady = '1';
     if (typeof again.focus === 'function') {
       try { again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
@@ -4990,7 +5006,7 @@ export const crucibleResultsScreen = {
       bindRunOverConfirm(this, rootEl, ctx, keep);
       this._dial = null;
       injectRunOverLayouts(doc);
-      this._regions = { title: headWrap, story: figs, ledger: buildRow, impact: winSummary, foot, again: keep };
+      this._regions = { title: headWrap, story: figs, ledger: buildRow, impact: winSummary, foot, again: keep, back: takeWin };
       rootEl.dataset.kReady = '1';
       try { keep.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
       return;
@@ -5093,7 +5109,7 @@ export const crucibleResultsScreen = {
       }
     }
     injectRunOverLayouts(doc);
-    this._regions = { title: headWrap, story: figs, ledger: kind === 'defeat' ? rows : buildRow, impact: sideCard, foot, again };
+    this._regions = { title: headWrap, story: figs, ledger: kind === 'defeat' ? rows : buildRow, impact: sideCard, foot, again, back: hangar };
     rootEl.dataset.kReady = '1';
     try { again.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
   },

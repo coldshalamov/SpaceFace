@@ -749,7 +749,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         const lockedNow = !!(
           (screenManager.locked && screenManager.locked()) || (def && def.data && def.data.locked)
         );
-        if (!lockedNow && def && typeof def.onEscape === 'function') {
+        if (lockedNow) {
+          // A locked plate may move focus or close a detail, never pop by default.
+          def?.onLockedBack?.(ctx);
+          return;
+        }
+        if (def && typeof def.onEscape === 'function') {
           try { if (def.onEscape(ev, ctx) === true) return; }
           catch (e) { dedupError('uiInput.screen-escape', '[uiInput] screen onEscape error:', e); }
         }
@@ -1613,6 +1618,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (!items.length) return;
     const active = document.activeElement;
     document.documentElement.classList.add('sf-gamepad-focus');
+    // The Bench attaches the same step to the offer and both arrow buttons.
+    // An unaffordable offer can still be browsed. Only Accept may spend.
+    if ((dir === 'left' || dir === 'right') && typeof active?._step === 'function' && root?.contains(active)) {
+      active._step(dir === 'right' ? 1 : -1);
+      return;
+    }
     // Tabs use roving tabindex, so inactive siblings are intentionally absent from `items`.
     // When a pad moves horizontally from a tab, traverse its tablist directly and activate the
     // destination; this matches keyboard ArrowLeft/ArrowRight behavior and keeps focus visible.
@@ -1989,6 +2000,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         const lockedNow = !!(
           (screenManager.locked && screenManager.locked()) || (def && def.data && def.data.locked)
         );
+        if (lockedNow && def?.onLockedBack) {
+          def.onLockedBack(ctx);
+          return;
+        }
         if (!lockedNow && def && typeof def.onEscape === 'function') {
           try { if (def.onEscape(null, ctx) === true) return; }
           catch (e) { dedupError('uiInput.screen-escape', '[uiInput] screen onEscape error:', e); }

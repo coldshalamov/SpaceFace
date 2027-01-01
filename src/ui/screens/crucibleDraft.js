@@ -668,7 +668,7 @@ export const crucibleRefitScreen = {
     const main = draw(current);
     main.setAttribute('aria-label', [label, ...Array.from(main.children, n => n.textContent)].join(' '));
     const step = delta => {
-      if (this._pendingRefit || entries.length < 2) return;
+      if (this._doorShowing || this._pendingRefit || entries.length < 2) return;
       const i = entries.indexOf(current);
       this._selection[selectionKey] = entries[(i + entries.length + delta) % entries.length].id;
       this.refresh(this._ctx);
@@ -682,7 +682,7 @@ export const crucibleRefitScreen = {
       b._step = step;
       return b;
     };
-    main._step = step;
+    if (entries.length > 1) main._step = step;
     row.append(arrow(-1), main, arrow(1));
     this._rows.appendChild(row);
     return current;

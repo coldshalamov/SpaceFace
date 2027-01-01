@@ -7,6 +7,7 @@ import { createUiInput } from '../src/ui/input.js';
 import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
 import { confirm, dismissConfirm } from '../src/ui/confirm.js';
 import { crucibleRefitScreen } from '../src/ui/screens/crucibleDraft.js';
+import { crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { pauseScreen } from '../src/ui/screens/pause.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';
@@ -53,8 +54,101 @@ function padMenu(t, simLane) {
     pad.buttons.forEach((b, i) => { b.pressed = i === index; b.value = Number(b.pressed); });
     for (let i = 0; i < ticks; i++) { state.tick++; ui.tick(dt); }
   };
-  return { document, state, manager, press, pad };
+  return { document, state, manager, press, pad, bus };
 }
+
+function mountedRunScreen(t, def, owner) {
+  const rig = padMenu(t);
+  const { document, state, manager, bus } = rig;
+  wireMiniDomDataset(document);
+  const screen = Object.create(def);
+  const screens = document.createElement('div');
+  screens.id = 'screens';
+  document.body.append(screens);
+  const root = document.createElement('section');
+  root.setAttribute('data-screen', screen.id);
+  screens.append(root);
+  state.ui.screenStack.push(screen.id);
+  manager.getActiveScreenDef = () => screen;
+  const ctx = { state, bus, screenManager: manager, registry: { get: () => owner } };
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: def === crucibleRefitScreen ? 'refit' : 'ended', wave: 10, credits: 25 };
+  screen.mount(root, ctx);
+  screen.onShow(ctx);
+  t.after(() => screen.dispose());
+  rig.press(-1);
+  return { ...rig, root, screen };
+}
+
+for (const [outcome, wave, back] of [['defeat', 3, 'hangar'], ['victory', 30, 'take-win']]) {
+  test(`Run Over ${outcome}: Back points to a way out without triggering it`, t => {
+    const result = { outcome, wave, ruleset: 'swarm', seed: 4242, arenaId: 'helios_core', picks: [] };
+    const { screen, document, bus, press, manager } = mountedRunScreen(t, crucibleResultsScreen, { lastResult: () => result });
+    const emitted = [];
+    for (const name of ['game:exitToMenu', 'ui:popScreen', 'ui:closeAll', 'run:swarmDeepRequested', 'game:new', 'ui:cancel']) {
+      bus.on(name, () => emitted.push(name));
+    }
+    bus.on('audio:cue', p => { if (p.id === 'ui_back') emitted.push(p.id); });
+    const primary = screen._regions.again;
+    primary.focus();
+    screen._runOverOpenedAt = performance.now();
+    press(1);
+    screen._runOverOpenedAt -= 1000;
+    press(1, 3);
+    assert.equal(document.activeElement, primary, 'holding B through the entrance cannot change the choice');
+    press(-1);
+    press(1);
+    assert.equal(document.activeElement.dataset.action, back);
+    press(-1);
+    primary.focus();
+    window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape', code: 'Escape' }));
+    assert.equal(document.activeElement.dataset.action, back);
+    assert.equal(manager.top(), screen.id);
+    assert.deepEqual(emitted, []);
+    press(0);
+    assert.equal(emitted.filter(name => name === 'game:exitToMenu').length, 1);
+    assert.ok(!emitted.includes('run:swarmDeepRequested'));
+  });
+}
+
+test('Back on a challenge closes Share first and leaves Play again and Change ship available', t => {
+  const result = { outcome: 'defeat', wave: 5, ruleset: 'swarm', seed: 4242, arenaId: 'helios_core', dailyDateKey: '2026-12-05' };
+  const { screen, root, document, press } = mountedRunScreen(t, crucibleResultsScreen, { lastResult: () => result });
+  screen._runOverOpenedAt -= 1000;
+  const share = root.querySelector('.sf-runover__share-toggle');
+  share.click();
+  assert.equal(root.querySelector('.sf-runover__share').hidden, false);
+  press(1);
+  assert.equal(root.querySelector('.sf-runover__share').hidden, true);
+  assert.equal(document.activeElement, share);
+  press(-1);
+  press(1);
+  assert.equal(document.activeElement.dataset.action, 'hangar');
+  assert.equal(screen._runOverDismissed, false);
+  assert.equal(screen._regions.again.dataset.action, 'again');
+});
+
+test('Bench pad Left/Right steps the focused spare and only A fits the shown instance', t => {
+  const spares = [{ instanceId: 11, name: 'Pulse laser' }, { instanceId: 22, name: 'Scattergun' }];
+  const { screen, bus, document, press } = mountedRunScreen(t, crucibleRefitScreen, {
+    lastNotice: () => '', currentOffers: () => [],
+    refitRows: () => [{ slotIndex: 0, slotType: 'weapon', spares }],
+  });
+  const fits = [];
+  bus.on('run:refitFitRequested', p => fits.push(p.instanceId));
+  screen._stay?.click();
+  screen._controls.find(b => b.dataset.control === 'part').focus();
+  press(15);
+  assert.match(document.activeElement.textContent, /Scattergun/);
+  press(-1);
+  press(14);
+  assert.match(document.activeElement.textContent, /Pulse laser/);
+  press(-1);
+  press(15);
+  assert.deepEqual(fits, []);
+  press(-1);
+  press(0);
+  assert.deepEqual(fits, [22]);
+});
 
 test('Run Over pad A uses Play Again from screen focus and respects a deliberate second choice', t => {
   const { document, state, press } = padMenu(t);
