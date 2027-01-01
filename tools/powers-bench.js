@@ -175,6 +175,8 @@ function frame(t) {
   Object.assign(F.core,{on:true,x,z,y:0,nx:x/(canvas.width*.5*wpp),ny:-z/(canvas.height*.5*wpp),wpp});
   Object.assign(F.ship,{on:true,x:ship.x,z:ship.z,y:0,r:ship.r,wpp});
   for (const h of ships) h.model.position.set(h.x,h.y,h.z);
+  if (q.has('hurt') && Math.round(t*60)===30) animal.flinch();
+  F.firing = q.has('fire');
   animal.update(F,camera,swarm,works);
 }
 function at(t) {

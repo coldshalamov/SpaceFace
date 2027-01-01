@@ -38,6 +38,7 @@ import { createFriendWorks } from './friendWorks.js';
 import { wreckIsSeated } from './haulPresentation.js';
 import { worldNowFor } from './worldFrame.js';
 import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
+import { playerBlowFraction, HULL_BLOW_MIN_FRACTION } from './shakeAdmission.js';
 import { createEverywhere } from './alien/everywhere.js';
 import { SHOVE } from './friendShove.js';
 import { PULL } from './friendPull.js';
@@ -226,8 +227,16 @@ export function createTargetReticle({
     if (lit && HIT_RANK[hitKind] > rank) return;
     hitKind = kind; hitT = 0;
   }
+  function shooting() {
+    const input = stateRef?.input;
+    return !!(input?.fire || (input?.autoFire && input.autoAim?.targetId != null));
+  }
   function noteDamage(p) {
     const me = stateRef && stateRef.playerId;
+    if (blue && me != null && p?.targetId === me && !shooting()) {
+      const pilot = stateRef.entities?.get?.(me);
+      if (playerBlowFraction(p,pilot?.hullMax) >= HULL_BLOW_MIN_FRACTION) blue.flinch();
+    }
     if (!p || me == null || p.attackerId !== me || p.targetId === me) return;
     if (p.applied === 0 && !(p.shieldDamage > 0)) return;
     noteHit(p.shieldHit && p.shieldDamage > 0 ? 'shield' : 'hull');
@@ -703,6 +712,7 @@ export function createTargetReticle({
     F.ship.on = !!(pilot && pilot.alive !== false && presentedXZ(state, pilot, at));
     if (F.ship.on) {
       if (blue) {
+        F.firing = shooting();
         F.health = pilot.hullMax > 0 ? clamp01(pilot.hull/pilot.hullMax) : 1;
         F.energy = pilot.capMax > 0 ? clamp01(pilot.cap/pilot.capMax) : 1;
       }
@@ -835,6 +845,7 @@ export function createTargetReticle({
     update, noteDamage, noteKilled,
     /** A power answered: in this very frame its arm is on its way, to the spot or to your ship. */
     notePower(receipt) {
+      if (receipt?.accepted) blue?.fired();
       // What the cast hit, nearest first. A thrown knot says "launched" and has no front of its own.
       if (receipt?.power === 'shove' && receipt.result !== 'launched' && receipt.contacts?.length && stateRef) {
         const v = swarm.volleys.find((one) => one.on && !one.free && one.tick === receipt.tick);

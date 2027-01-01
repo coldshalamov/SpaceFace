@@ -38,12 +38,15 @@ export function createEverywhere() {
   }
   const powers = createPowers(rings, wants, bell.crew);
   const lens = { x: 0, z: 0, on: false }, wave = { on: false, centre: {x:0,z:0}, fieldId:'demo', age:9 };
+  let recoil = 0, firing = 0;
   let fatigue = 0, beat = 0, cooling = false;
   let marked = null, seat = MARK, closing = 1, grip = 0, left = 1, hurt = 0, touch = 0, t = 0;
   const groups = px => clamp(Math.round(px / 9), 2, 9);
   return {
     mesh: bell.mesh, rings, wants,
-    rest() { bell.mesh.visible = false; lens.on = false; },
+    flinch() { if (firing<=0 && recoil<=0) recoil = .2; },
+    fired() { firing = .2; recoil = 0; },
+    rest() { firing = recoil = 0; bell.mesh.visible = false; lens.on = false; },
     wave(x, z, r) { wave.on = true; wave.centre.x = x; wave.centre.z = z; wave.reach = r; wave.age = 0; },
     reproject(dx, dz) { powers.shift(dx,dz); bell.shift(dx, -dz); lens.x += dx; lens.z += dz; wave.centre.x += dx; wave.centre.z += dz; },
     update(F, camera, swarm, works) {
@@ -154,6 +157,16 @@ export function createEverywhere() {
       const uneven = F.reduced ? 0 : fatigue*(.06*Math.sin(7*t)+.045*Math.sin(17*t));
       H.whole = B.whole = clamp(1-.34*fatigue+uneven+beat, .45, 1);
       H.r *= 1 + uneven + beat*.14;
+      firing = Math.max(0,firing-dt);
+      if (F.firing || F.reduced) recoil = 0;
+      if (recoil>0) {
+        const phase = 1-recoil/.2;
+        const kick = Math.cos(phase*Math.PI*2)*(1-phase)**2;
+        H.r *= 1-.39*kick;
+        H.whole *= 1-.36*(1-phase);
+        H.light *= 1+.36*kick;
+        recoil = Math.max(0,recoil-dt);
+      }
       B.draw += uneven;
       H.light *= 1 + beat*.32 + uneven;
       B.light *= 1 + beat*.55 + uneven;
