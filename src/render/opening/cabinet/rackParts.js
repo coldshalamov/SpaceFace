@@ -49,14 +49,14 @@ export async function rackSteel(underTubes) {
         vec2 f1 = face/16., f2 = mat2(.8,.6,-.6,.8)*face/5.3;
         vec3 g1 = textureGrad(grime, f1 + ageOf, dFdx(f1), dFdy(f1)).rgb, g2 = textureGrad(grime, f2 + ageOf.yx, dFdx(f2), dFdy(f2)).rgb;
         float wall = 1. - smoothstep(.5,.8,aw.y), water = wall*smoothstep(.55,1.,g1.g*.7 + g1.r*.3);
-        float soot = old*min(.93, .9*smoothstep(.35,.95,g1.r*.65 + g2.r*.35) + .45*water + .5*smoothstep(.3,.9,-an.y));
-        float rust = steel*smoothstep(.60,.86, g1.b*.5 + g2.b*.32 + .18*g1.g*wall)*(kind == 1. || kind == 5. ? .45 : 1.);
+        float soot = old*min(.93, .8*smoothstep(.2,1.,g1.r*.65 + g2.r*.35) + .45*water + .5*smoothstep(.3,.9,-an.y));
+        float rust = steel*smoothstep(.56,.95, g1.b*.5 + g2.b*.32 + .18*g1.g*wall)*(kind == 1. || kind == 5. ? .45 : 1.);
         // A tight bend, bare where it is rubbed: only on a real bevel, and only from close enough to see one.
         float bend = length(fwidth(normalize(vNormal)))/max(length(fwidth(vViewPosition)), 1e-4);
         float worn = steel*smoothstep(14.,55.,bend)*smoothstep(.25,.65,g2.g)*(1. - smoothstep(.02,.07,length(fwidth(ageAt))));
-        float dust = old*smoothstep(.6,.95,an.y)*smoothstep(.25,.85,g2.r)*.55;
+        float dust = old*smoothstep(.6,.95,an.y)*(.14 + .26*smoothstep(.1,1.,g1.r*.55 + g2.r*.45));
         rust *= 1. - worn; soot *= 1. - .8*worn;
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.060,.022,.011), vec3(.25,.085,.026), g2.r*g2.r), rust*.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.050,.022,.013), vec3(.155,.062,.026), g2.r*g2.r), rust*.8);
         diffuseColor.rgb *= 1. - .78*soot;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.135,.100,.066), dust);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.38,.35), worn*.8);`;
