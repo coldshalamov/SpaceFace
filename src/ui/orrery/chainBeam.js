@@ -19,6 +19,15 @@ import { rollTo } from './text.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { round2 } from '../../core/math.js';
 
+// Die in the idle bore. Once the facility can run, the clock takes this seat.
+// Use the blueprint category, never a localized name, to choose a silhouette.
+const PROCESS_DIES = Object.freeze({
+  refine: 'M-15-8L-5-15L6 0L1 8L-9 6Z M-9-7L-5-10L2 0L-2 3Z M5-4L13-3L11 1L10 10L7 12L7 2Z M-12 11H3V15H-12Z',
+  assemble: 'M-14-14H14V-8H5V-4H10V0H-10V-4H-5V-8H-14Z M-14 5H-7L-4 9H4L7 5H14V14H-14Z',
+  augment: 'M-15 0L0-15L15 0L0 15Z M-10 0L0 10L10 0L0-10Z M-6-2H-2V-6H2V-2H6V2H2V6H-2V2H-6Z',
+  ship: 'M0-16L6-2L14 5V12L3 8L0 14L-3 8L-14 12V5L-6-2Z M0-7L-2 3H2Z',
+});
+
 const STYLE_ID = 'orr-chain-beam-style';
 const BONE = '236 230 216';
 
@@ -337,9 +346,10 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const xIn = labelW + 16 * scL;
     const xProc = W / 2 - 20;
     const live = !!data.live;
-    const rIn = Math.max(6, 5.6 * sc); const rOut = Math.max(8, 7.4 * sc);
-    // the output run: five ring-widths when the stage allows, never under three
-    const xOut = Math.max(xProc + rProc * 3, Math.min(W - labelW - 16, xProc + rProc * 5));
+    const rIn = Math.max(8, Math.min(28, rProc * .4, (H - 20) / Math.max(1, inputs.length) * .36));
+    const rOut = Math.max(10, Math.min(34, rProc * .46));
+    // Leave the station finder its own column beyond the output roller.
+    const xOut = Math.min(W * .71, Math.max(xProc + rProc * 2.3, Math.min(W - labelW - 16, xProc + rProc * 5)));
     const riseG = (node, delay) => { const g = svg('g', {}); g.appendChild(node); return rise(g, delay); };
     // the input nodes, stacked on the left, each with its beam into the process
     const blocked = data.blocked && data.blocked.reason ? data.blocked : null;
@@ -356,11 +366,17 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     // stroke drawing sized to the ring
     const glyphAt = (markup, x, y, r, cls) => {
       const filled = /class="is-(lit|mid|shade)"/.test(String(markup));
-      const gs = filled ? Math.max(18, Math.min(22, r * 0.8)) : Math.max(10, Math.min(30, r * 0.95));
+      const gs = filled ? Math.max(10, Math.min(42, r * 1.36)) : Math.max(10, Math.min(30, r * 0.95));
       const g = svg('g', { class: `${filled ? 'orr-chain__pict' : 'orr-chain__glyph'}${cls ? ' ' + cls : ''}`, transform: `translate(${round2(x - gs / 2)} ${round2(y - gs / 2)}) scale(${round2(gs / 24)})` });
       g.innerHTML = markup;
       return g;
     };
+    const materials = doc.createElement('div');
+    materials.className = 'orr-chain__materials';
+    materials.style.setProperty('--materials-width', `${round2(xIn - rIn - 10 * scL)}px`);
+    host.style.setProperty('--product-x', `${round2(xOut)}px`);
+    host.appendChild(materials);
+    labels.push(materials);
     const top = cy - (pitch * (n - 1)) / 2;
     inputs.forEach((inp, i) => {
       const y = top + pitch * i;
@@ -386,6 +402,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       const have = Math.min(need, held);
       const frac = have / need;
       const gauge = svg('g', { class: `orr-chain__stock${frac >= 1 ? ' is-full' : frac > 0 ? ' is-part' : ' is-empty'}` });
+      gauge.appendChild(svg('circle', { cx:xIn, cy:y, r:rIn, fill:'#14222c' }));
       const bandW = Math.max(4, Math.min(7, rIn * 0.42));
       gauge.appendChild(svg('circle', { cx: round2(xIn), cy: round2(y), r: rIn, class: 'orr-band orr-chain__stock-track', style: `--orr-w-band:${round2(bandW)}px` }));
       gauge.appendChild(svg('circle', { cx: round2(xIn), cy: round2(y), r: rIn, class: 'orr-edge orr-chain__stock-track' }));
@@ -419,7 +436,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       if (inp.glyph) layer.appendChild(rise(glyphAt(inp.glyph, xIn, y, rIn, short ? 'is-short' : ''), 60 + i * 40));
       else if (!short) layer.appendChild(rise(svg('circle', { cx: round2(xIn), cy: round2(y), r: 2 * gIn, class: 'orr-chain__core' }), 60 + i * 40));
       const l = label(`is-left${short ? ' is-short' : ''}${blocked ? ' is-after-block' : ''}`, 0, y - 16 * scL, `<span class="orr-chain__name">${inp.nameHtml || ''}</span><span class="orr-chain__count"><b>${inp.have}</b> / ${inp.need}${short ? ' · short' : ''}</span>${inp.noteHtml ? `<span class="orr-chain__yard">${inp.noteHtml}</span>` : ''}${inp.verbHtml ? `<span class="orr-chain__verb">${inp.verbHtml}</span>` : ''}`);
-      l.style.width = `${round2(xIn - rIn - 10 * scL)}px`;
+      materials.appendChild(l);
       if (arriveNow) { l.classList.add('orr-chain__rise'); l.style.setProperty('--orr-delay', `${100 + i * 40}ms`); }
     });
     // the process: a ring with the word in it. Its bezel is a band of light inward from the ring with the ring's own
@@ -432,6 +449,8 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const win = ((procWord.length * procFs * 0.95) / 2 / rA) * (180 / Math.PI) + 6;
     const timeFrac = blocked ? 0 : (Number.isFinite(data.timeFrac) ? Math.max(0, Math.min(1, data.timeFrac)) : 1);
     const proc = svg('g', {});
+    const die = blocked && rProc >= 32 && Object.hasOwn(PROCESS_DIES, data.operation)
+      ? PROCESS_DIES[data.operation] : null;
     // A closed turbine behind the timer leaves both progress tracks uncovered.
     if (rProc >= 44) {
       const bore = rProc - aw - 4;
@@ -447,6 +466,10 @@ export function createChainBeam(host, { onLayout = null } = {}) {
         svg('circle', { cx:xProc, cy, r:bore * .61, fill:'#0d181f', stroke:blocked ? '#52656f' : '#c38b44' }),
       );
     }
+    if (die) proc.appendChild(svg('path', {
+      d:die, 'fill-rule':'evenodd', fill:'#ffbf54', class:'orr-chain__die',
+      transform:`translate(${round2(xProc)} ${round2(cy)}) scale(${round2(rProc / 52)})`,
+    }));
     proc.append(
       svg('path', { d: arcD(xProc, cy, rProc, 0, 360), class: 'orr-bloom orr-chain__beam-bloom', 'stroke-width': 8, opacity: blocked ? '.06' : '.14' }),
       svg('path', { d: arcD(xProc, cy, rA, win, 360 - win), class: 'orr-chain__bezel', 'stroke-width': aw }),
@@ -502,7 +525,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     // the run's time stands at the ring's centre as the thin display numeral: the ring is the gauge of the run
     const tm = /^(\d+(?:\.\d+)?)\s*s$/i.exec(String(data.timeLabel || '').trim());
     const instant = /instant/i.test(String(data.timeLabel || ''));
-    const tnum = blocked ? '\u2014' : tm ? tm[1] : instant ? '0' : String(data.timeLabel || '');
+    const tnum = die ? '' : blocked ? '\u2014' : tm ? tm[1] : instant ? '0' : String(data.timeLabel || '');
     const tunit = blocked ? '' : tm ? 'S' : instant ? 'S \u00b7 INSTANT' : '';
     const pl = label('is-centre', xProc - rProc, cy - 22 * scL, `<span class="orr-chain__tnum${blocked ? ' is-blocked' : ''}">${tnum}</span>${tunit ? `<span class="orr-chain__tunit">${tunit}</span>` : ''}`);
     pl.style.width = `${round2(rProc * 2)}px`;
@@ -526,6 +549,14 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     layer.appendChild(riseG(svg('path', { d: dOut, class: 'orr-bloom orr-chain__beam-bloom', 'stroke-width': 10, opacity: blocked ? '.05' : live ? '.2' : '.14' }), 260));
     const outBeam = svg('path', { d: dOut, class: `orr-core orr-chain__beam${blocked ? ' orr-chain__beam--short' : live ? ' orr-chain__beam--live' : ''}`, 'stroke-width': 2.4 });
     layer.appendChild(rise(outBeam, 260));
+    // Stamped rollers point down the feed, even when the line has no current.
+    const feedStart = xProc + rProc + 12 * scL;
+    const feedEnd = xOut - rOut - 7;
+    if (feedEnd - feedStart > 42) {
+      const x = (feedStart + feedEnd) / 2;
+      const teeth = [-7, 0, 7].map(dx => `M${round2(x + dx - 2)} ${round2(cy - 5)}l5 5 -5 5`).join(' ');
+      layer.appendChild(riseG(svg('path', { d:teeth, fill:'none', stroke:live ? '#ffbf54' : '#b2c9d6', 'stroke-width':2.5 }), 260));
+    }
     const outPulse = svg('g', { class: 'orr-chain__outpulse', style: 'display:none' });
     outPulse.append(svg('circle', { r: 9, class: 'orr-chain__pulse-bloom' }), svg('circle', { r: 3.4, class: 'orr-chain__pulse' }));
     pulseLayer.appendChild(outPulse);

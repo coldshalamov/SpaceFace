@@ -310,6 +310,40 @@ export const MOBILE_SCREEN_CSS = `
     display:flex !important; flex-direction:column !important; overflow:hidden !important; padding:0 !important; }
   ${B} .dp-frame__body--station > .sx-screen__body { flex:1 1 0 !important; min-height:0 !important; height:auto !important; max-height:none !important;
     overflow-x:hidden !important; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; padding:0 !important; }
+/* In landscape, keep the item being inspected visible while moving through
+   the catalogue. Both panes scroll independently above the station dock. */
+@media (min-width:600px) and (max-height:540px) and (orientation:landscape) {
+  ${B} .k-panel.sx-ind {
+    display:grid !important; grid-template-columns:minmax(180px,32%) minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) !important; height:calc(100dvh - 144px - env(safe-area-inset-bottom)) !important;
+    gap:10px !important; min-height:0 !important; overflow:hidden !important; }
+  ${B} .k-panel.sx-ind > :is(.sx-ind__list,.sx-ind__stage) {
+    grid-area:auto !important; height:100% !important; padding:0 4px 18px !important;
+    min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important;
+    overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#cc9341 #121a22; }
+  ${B} .k-panel.sx-ind .sx-ind-row { min-height:44px !important; padding:5px 8px !important; gap:6px !important; }
+  ${B} .k-panel.sx-ind .sx-ind-row__name { font-size:14px !important; white-space:normal !important; }
+  ${B} .k-panel.sx-ind .sx-fab { --orr-ind-flow-readings:1; gap:8px !important; padding:8px !important; }
+  ${B} .k-panel.sx-ind .sx-fab-head { flex-direction:row !important; align-items:center !important; }
+  ${B} .k-panel.sx-ind .sx-fab-head__thumb { width:50px !important; height:50px !important; flex:none; }
+  ${B} .k-panel.sx-ind .sx-fab-head__name { font-size:19px !important; }
+  ${B} .k-panel.sx-ind .sx-fab > .orr-ind-chain {
+    flex:none; height:max(128px,calc(var(--orr-chain-input-count) * 126px)) !important; margin:0 !important; }
+  ${B} .k-panel.sx-ind .orr-ind-chain .orr-chain__materials .orr-chain__label.is-left {
+    width:100% !important; max-width:none !important; transform:none !important; display:block !important; }
+  ${B} .k-panel.sx-ind .orr-chain__materials .orr-chain__label.is-left :is(.orr-chain__count,.orr-chain__yard,.orr-chain__verb) {
+    display:block !important; margin:2px 0 0 !important; line-height:1.15 !important; }
+  ${B} .k-panel.sx-ind .orr-chain__materials .orr-chain__verb button.orr-chain__source {
+    padding:4px 5px !important; border:1px solid #9cb1be !important; width:auto !important;
+    text-align:left !important; letter-spacing:0 !important; color:#ffcd78 !important; }
+  ${B} .k-panel.sx-ind .sx-fab > :is(.sx-fab-chain-reason,.sx-fab-chain-output) {
+    display:flex !important; flex-direction:row !important; align-items:center !important; gap:10px;
+    justify-content:space-between; white-space:normal !important; }
+  ${B} .k-panel.sx-ind .sx-fab-chain-reason .orr-chain__reason { font-size:16px !important; }
+  ${B} .k-panel.sx-ind .sx-fab-chain-reason .orr-chain__wayout { margin-top:2px; color:#ffcb74; }
+  ${B} .k-panel.sx-ind .sx-fab > .sx-fab-chain-output { justify-content:flex-start; }
+  ${B} .k-panel.sx-ind .sx-fab-chain-output .orr-chain__qty { font-size:24px !important; }
+}
   ${B} :is(.sx-ind) { display:flex !important;
     flex-direction:column; gap:14px !important; min-width:0 !important; height:auto !important; overflow:visible !important; }
   ${B} :is(.sx-ind) > * { min-width:0 !important;
@@ -447,6 +481,18 @@ export const MOBILE_SCREEN_CSS = `
     ${B} header.sxb-berth > .sx-dh { padding-block:6px !important; align-items:center !important; }
     ${B} .sx-dh__where { flex-direction:row !important; align-items:baseline !important; gap:0 10px !important; }
     ${B} .sx-dh__purse { flex-direction:row !important; align-items:baseline !important; gap:0 16px !important; margin-left:auto; }
+    @media (max-width:779px) {
+      /* Use the height of the Hold hit area for the title, instead of
+         forcing the whole purse onto a second line under the station. */
+      ${B} header.sxb-berth > .sx-dh { flex-wrap:nowrap !important; padding-block:5px !important; }
+      ${B} .sx-dh .sx-dh__where { flex-direction:column !important; align-items:flex-start !important; min-width:0; gap:2px !important; }
+      ${B} .sx-dh__where .sx-dh__station { max-width:100%; white-space:nowrap; }
+      ${B} .sx-dh__where .sx-dh__door { font-size:20px !important; line-height:1.05 !important; }
+      ${B} .sx-dh .sx-dh__purse { width:auto !important; flex:none; align-items:center !important; gap:12px !important; }
+      ${B} .sx-dh__purse .sx-dh__credits { flex-direction:column; align-items:flex-end; gap:2px !important; }
+      ${B} .sx-dh__purse .sx-dh__credits-v { font-size:20px !important; }
+      ${B} .sx-dh__purse .sx-dh__vitals { gap:10px !important; }
+    }
     ${B} .dp-frame__body--station { flex:1 1 0 !important; min-height:0 !important; display:flex !important; flex-direction:column !important; overflow:hidden !important; }
     /* the tab panel itself is the scroll region (it is the tabbable one), so a focus stop is never taller than its frame */
     ${B} .dp-frame__body--station > .sx-screen__body { flex:1 1 0 !important; min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
@@ -927,18 +973,68 @@ ${C} .gm-hints-note { margin-top:8px; line-height:1.35; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
     grid-template-areas:"hang stage" "inspector inspector" !important; gap:8px !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail { position:relative; z-index:1; max-height:clamp(216px, calc(100dvh - 132px), 384px) !important; }
-  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:not(:has(details[open])) { gap:0 !important; align-content:start !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:not(:has(> details[open])) { gap:0 !important; align-content:start !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail > * { flex-basis:100%; }
-  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:has(details[open]) { width:300px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:has(> details[open]) { width:300px !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail > details[open] { order:-1; }
-  ${C}:is([data-layout="compact"],[data-layout="narrow"]):has(.gm-left-rail details[open]) .gmh-tools { margin-left:190px !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]):has(.gm-left-rail > details[open]) .gmh-tools { margin-left:190px !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
     grid-area:stage; height:clamp(216px, calc(100dvh - 132px), 384px); margin:0 -14px 0 0;
     -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
-  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-right-inspector { grid-area:inspector; max-height:none !important; overflow:visible !important; position:relative; z-index:1; }
+  /* Land the inspector over the right side of the sky. Its contents
+     scroll independently so the same Details key can always close it. */
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-right-inspector {
+    --gm-inset-details:1;
+    grid-area:stage !important; position:relative !important; z-index:4 !important;
+    justify-self:end; align-self:start; box-sizing:border-box; width:min(390px,100%) !important;
+    height:clamp(216px,calc(100dvh - 136px),384px) !important; min-height:0 !important;
+    max-height:clamp(216px,calc(100dvh - 136px),384px) !important;
+    overflow:auto !important; overscroll-behavior:contain; scrollbar-width:thin;
+  }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-right-inspector:not([hidden]) {
+    display:block !important; background:#0e1a25 !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-right-inspector .gm-inspector-content {
+    height:auto !important; max-height:none !important; overflow:visible !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail {
+    overscroll-behavior:contain; overflow-anchor:none; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail:has(> details[open]) { z-index:6; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-left-rail > details > summary {
+    text-align:left !important; padding-inline:9px !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-apron { max-height:none !important; }
   ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gmh-tools { left:136px !important; right:auto; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 63px) !important; }
+  /* The landscape instrument tray shares the sky, just like Details.
+     A second full-height row would open below the phone's lower edge. */
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-apron:has(.gm-deck:not([hidden])) {
+    grid-area:stage !important; position:relative !important; z-index:5 !important;
+    align-self:start !important; justify-self:end !important; display:block !important;
+    width:calc(100% - 118px) !important; margin:0 !important; padding:0 !important;
+    height:clamp(216px,calc(100dvh - 136px),384px) !important;
+    max-height:clamp(216px,calc(100dvh - 136px),384px) !important;
+  }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-apron .gm-deck:not([hidden]) {
+    display:flex !important; flex-direction:column; width:100%; height:100%; box-sizing:border-box;
+    background:#0d1822 !important; color:#f7f3e9; padding:8px !important;
+  }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]):has(.gm-deck:not([hidden])) .gmh-tools { display:none !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-deck .gm-deck-head {
+    display:grid; grid-template-columns:1fr auto; gap:0 6px; align-items:center; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-deck .gm-deck-note { grid-area:2 / 1 / auto / -1; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-deck .gm-deck-sort { grid-area:1 / 2; min-height:44px; }
+  /* The two empty rows used to leave 26px of scroll range. Giving the
+     sky the remaining height keeps the rail beneath the sticky header. */
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]):not(:has(.gm-deck:not([hidden]),.gm-ribbon:not([hidden]))) {
+    grid-template-rows:max-content minmax(0,1fr) 0 !important; row-gap:4px !important;
+    padding-bottom:0 !important; overflow-anchor:none; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-body-container {
+    grid-template-rows:max-content !important; grid-template-areas:"hang stage" !important;
+    row-gap:0 !important; }
+  /* Inset the toolbar below the sky. When the drawer occupies the
+     same corner, its list owns the taps until Details closes it. */
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]):has(.gm-right-inspector:not([hidden])) .gmh-tools { display:none !important; }
+  ${C}:is([data-layout="compact"],[data-layout="narrow"]) .gm-head {
+    position:sticky !important; top:0 !important; z-index:8 !important;
+  }
   ${C}[data-layout="narrow"] .gm-head { align-items:center; }
   ${C}[data-layout="narrow"] .gm-title { font-size:clamp(16px,2.4vw,20px) !important; }
   ${C}[data-layout="narrow"] .gm-scale-btn { min-height:44px; }
@@ -1004,8 +1100,22 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .con-medal-read > :not(.con-medal-read__dial) { grid-column:2 !important; min-width:0 !important; }
   ${P}.con-achievements > .k-stage.con-medal-stage { grid-area:stage !important; }
   ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
-  ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
-  ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
+  ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; height:auto !important; min-height:104px !important; max-height:none !important; }
+  /* A medal's hit box also positions the engraving. The generic touch button
+     floor would turn every small round stamp into an overlapping oval. */
+  ${P}.con-achievements .con-morr button.con-medal {
+    display:block !important; min-height:0 !important; min-width:0 !important;
+    width:var(--ms) !important; height:var(--ms) !important; padding:0 !important; }
+  ${P}.con-achievements > .k-foot.con-foot {
+    display:flex !important; flex-direction:column-reverse !important; align-items:start !important;
+    flex-wrap:nowrap !important; width:100% !important; gap:4px !important; min-width:0 !important; }
+  ${P}.con-achievements .k-hang.con-filters {
+    margin:0 !important; padding:0 4px 2px !important; width:100% !important; max-width:100% !important; box-sizing:border-box;
+    height:64px !important; min-height:64px !important; flex:none !important; overflow:visible !important; }
+  ${P}.con-achievements .con-filters .k-words { display:grid !important; grid-template-columns:repeat(5,max-content) !important;
+    justify-content:space-between !important; width:100% !important; gap:6px !important; padding:0 5px !important; box-sizing:border-box; }
+  ${P}.con-achievements .con-filters .k-word { padding-inline:0 !important; min-width:0 !important; min-height:32px !important;
+    font-size:12px !important; letter-spacing:0 !important; font-stretch:100% !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }

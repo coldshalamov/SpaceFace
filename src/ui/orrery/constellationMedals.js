@@ -562,7 +562,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
   function layout() {
     const W = host.clientWidth || 0;
     const H = host.clientHeight || 0;
-    if (!rows.length || W < 320 || H < 280) { standDown(); return; }
+    if (!rows.length || W < 224 || H < 224) { standDown(); return; }
     const key = `${W}x${H}|${rows.map((r) => `${r.id}:${medalState(r)}:${r.current}:${r.name}`).join(',')}`;
     if (key === drawnKey && geo) { aim(); return; }
     drawnKey = key;
@@ -576,8 +576,11 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     const nR = Math.max(1, orbits.length);
     const ks = orbits.map((_, i) => RING_S[Math.min(RING_S.length - 1, i + Math.max(0, RING_S.length - nR))] || 1);
     const sumK = ks.reduce((a, b) => a + b, 0);
-    // the orrery reaches u * (GAUGE_K + sum k) + GAP * n from its centre, and its names want LM past that
-    const uFor = (limit) => (limit - LM - GAP * nR) / (GAUGE_K + sumK);
+    // A landscape phone can have only 280px beside the reading. Keep the
+    // sockets round and reclaim the empty annuli before reducing their size.
+    const compact = Math.min(W, H) < 390;
+    const gap = compact ? 6 : GAP;
+    const uFor = (limit) => (limit - (compact ? 10 : LM) - gap * nR) / (GAUGE_K + sumK);
     const distTo = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.h)));
     const fit = (x, y) => Math.min(...[y, H - y, x, W - x, ...avoidRects.map((r) => distTo(x, y, r))].map(uFor));
     let cx = W / 2;
@@ -591,11 +594,11 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
         if (v > u + 0.25 || (Math.abs(v - u) <= 0.25 && off(x, y) < off(cx, cy))) { u = Math.max(u, v); cx = x; cy = y; }
       }
     }
-    u = Math.max(22, u);
+    u = Math.max(compact ? 15 : 22, u);
     const sizes = ks.map((k) => Math.round(k * u));
     const gaugeR = GAUGE_K * u;
     const radii = [];
-    sizes.forEach((d, i) => { radii.push(i === 0 ? gaugeR + GAP + d / 2 : radii[i - 1] + (sizes[i - 1] + d) / 2 + GAP); });
+    sizes.forEach((d, i) => { radii.push(i === 0 ? gaugeR + gap + d / 2 : radii[i - 1] + (sizes[i - 1] + d) / 2 + gap); });
     const R = radii[radii.length - 1];
     geo = { W, H, cx, cy, R, gaugeR, avoid: avoidRects };
     host.classList.remove('is-off');

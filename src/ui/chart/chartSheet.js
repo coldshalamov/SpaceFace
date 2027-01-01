@@ -734,9 +734,7 @@ ${F} .gm-locate-goal:not([hidden]), ${F} :is(.gm-details-toggle, .gm-trade-toggl
 ${F} .gm-locate-goal:not([hidden]) { display:block; width:100%; min-height:46px; font:400 15px/1.1 var(--dp-face-stencil); text-align:center; padding-inline:2px !important; }
 ${F} .gm-locate-action { color:inherit !important; font:inherit !important; text-transform:uppercase; white-space:nowrap; }
 /* the key opens the way Tools does */
-${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum { display:list-item !important; list-style:inside disclosure-closed; padding:10px 0 !important; color:${INK} !important; font:700 14px/1.2 var(--dp-face-read) !important; }
-${F} .gm-left-rail > .gm-rail-sec[open] > .gm-rail-sum { list-style-type:disclosure-open; }
-${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::marker { content:normal; }
+${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum { color:${INK} !important; }
 ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum > .gm-rail-sum-t { display:inline !important; }
 ${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::before { content:none !important; display:none !important; }
 ${F} .gm-scale-btn[aria-pressed=true] { background:${GOLD} !important; color:#141414 !important; }
@@ -931,6 +929,60 @@ ${F} .gm-scale-mark { display:none; pointer-events:none; flex:none; width:18px; 
   ${F} .gm-left-rail .gm-locate-goal:not([hidden]) {
     background:#f7b83d !important; justify-content:center;
     font-stretch:normal !important; letter-spacing:0 !important;
+  }
+  /* One instrument column. Keep the closed tray as narrow as its labels,
+     and let an expanded legend claim the existing inspector width. */
+  ${F} .gm-command-mark { display:none; flex:none; pointer-events:none; }
+  ${F} .gm-left-rail > details > summary {
+    list-style:none; position:relative; cursor:pointer;
+    display:flex !important; align-items:center; gap:7px;
+    font:650 14px/1.12 var(--dp-face-read) !important;
+    min-height:40px; box-sizing:border-box;
+  }
+  ${F} .gm-left-rail > details > summary::-webkit-details-marker { display:none; }
+  ${F} .gm-left-rail > details > summary::before { display:none !important; }
+  ${F} .gm-left-rail > details > summary::after {
+    content:"" !important; display:block !important; position:static !important;
+    width:6px !important; height:6px !important; flex:none; margin:0 3px 3px auto !important;
+    border:solid currentColor !important; border-width:0 1.6px 1.6px 0 !important;
+    transform:rotate(45deg) !important; background:none !important; color:#91b7c8;
+  }
+  ${F} .gm-left-rail > details[open] > summary {
+    color:#fff1ca !important; background:#223443 !important;
+  }
+  ${F} .gm-left-rail > details[open] > summary::after { transform:rotate(225deg) !important; margin-block:4px 0 !important; }
+  ${F} .gm-left-rail > :is(.gm-details-toggle,.gm-trade-toggle):not(:hover,:focus-visible,[aria-expanded="true"]) {
+    background:transparent !important; border-color:transparent !important;
+    border-bottom-color:#9cbccc36 !important;
+  }
+  ${F} .gm-left-rail > :is(.gm-details-toggle,.gm-trade-toggle):is(:hover,:focus-visible):not([aria-expanded="true"]) {
+    background:#20384b !important; color:#b3eaff !important; border-color:#55788b !important;
+  }
+  ${F} .gm-left-rail :is(.gm-details-toggle,.gm-trade-toggle,.gm-locate-goal,summary):focus-visible {
+    outline:2px solid #fff6e3 !important; outline-offset:-3px !important;
+  }
+  ${F} .gm-left-rail .gm-locate-goal:not([hidden]) {
+    font-family:var(--dp-face-read) !important; font-weight:760 !important; text-transform:none !important;
+    clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,0 100%);
+  }
+  ${F}[data-layout="wide"] .gm-left-rail > button:not([hidden]),
+  ${F}[data-layout="wide"] .gm-left-rail > details > summary {
+    text-align:left !important; justify-content:flex-start !important; align-items:center !important;
+    padding:5px 6px !important; gap:6px !important; margin-bottom:0 !important;
+    min-height:42px; font:660 14px/1.12 var(--dp-face-read) !important;
+  }
+  ${F}[data-layout="wide"] .gm-left-rail > :is(.gm-details-toggle,.gm-trade-toggle,.gm-locate-goal):not([hidden]) {
+    display:flex; flex-wrap:nowrap;
+  }
+  ${F}[data-layout="wide"] .gm-left-rail > .gm-trade-toggle:not([hidden]) {
+    padding-inline:4px !important; gap:4px !important; white-space:nowrap;
+  }
+  ${F}[data-layout="wide"] .gm-command-mark { display:block; width:18px; height:18px; }
+  ${F}[data-layout="wide"] :is(details,button[aria-expanded="false"]) .gm-command-mark { color:#9ccbdd; }
+  ${F} .gm-search-container .gm-search-input::placeholder { color:#b4c3cd !important; opacity:1; }
+  ${F} .gm-head :is(.gm-hint-btn,.gm-close,.gm-scale-btn,.gm-places-btn),
+  ${F} .gm-left-rail > :is(.gm-details-toggle,.gm-trade-toggle) {
+    font-family:var(--dp-face-read) !important; font-weight:650 !important;
   }
   ${F} .gm-left-rail .gm-locate-goal:not([hidden]):hover { background:#ffd789 !important; }
   ${F} .gm-left-rail .gm-locate-goal:not([hidden])::before { content:none !important; }

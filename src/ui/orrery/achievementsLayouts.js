@@ -201,6 +201,37 @@ ${A} .k-hang.con-filters { -webkit-mask-image:none !important; mask-image:none !
   /* the reading's card leaves the 150px dial floor no head room under the title here; a 120px dial keeps it clear */
   ${A} .con-medal-read__dial { width:120px; height:120px; --ms:120px; }
 }
+/* No raster face beneath the cut. Silver is available, enamel denotes
+   a held medal, and the amber outer gauge continues to show progress. */
+${A} .con-medal, ${A} .con-medal-read__dial { --stamp:#c0ced2; --metal:#6e8794; }
+${A} .con-medal[data-state="going"] { --stamp:#f5eddd; }
+${A} :is(.con-medal,.con-medal-read__dial)[data-state="earned"] { --stamp:#ffe29a; --metal:#e2a34b; }
+${A} .con-medal:is(:hover,:focus-visible,[aria-current="true"]) { --stamp:#fff1cb; --metal:#ffc358; }
+${A} .con-medal.is-dim:not(:hover,:focus-visible,[aria-current="true"]) { --stamp:#8296a1; --metal:#425563; }
+${A} :is(.con-medal__face,.con-medal-read__dial) .con-medal__glyph:has(.con-medal__emblem) {
+  position:absolute; inset:16%; width:auto; height:auto; transform:none; opacity:1; }
+${A} .con-medal__emblem :is(.con-emblem__core,.con-emblem__ring,.con-emblem__seal) { stroke:var(--stamp); }
+${A} .con-medal__emblem .con-emblem__dot { fill:var(--stamp); }
+${A} .con-medal__face .con-medal__emblem .con-emblem__core { stroke-width:3; }
+${A} .con-medal__body { background:linear-gradient(140deg,#273e4c,#0b151f 65%); box-shadow:inset 0 0 0 1px var(--metal); }
+${A} .con-medal__dial .con-medal__ghostband { stroke-width:1px; stroke:#a9c6de40; }
+${A} .con-medal-read__dial { --stamp:#f7e9ca; }
+${A} .con-medal-read__dial > .con-medal__body {
+  background:radial-gradient(circle at center,#142531 0 54%,#080f17 55% 57%,transparent 58%),
+    repeating-conic-gradient(#121e2b99 0deg 1deg,transparent 1deg 6deg),
+    linear-gradient(135deg,#f3e4bf,#708390 32%,#273845 50%,#8dabb9 74%,#475767);
+  box-shadow:inset 0 0 0 2px #101b22,inset 0 0 0 3px var(--metal),0 3px 12px #000a; }
+${A} .con-medal-read__dial[data-state] .con-medal__glyph:has(.con-medal__emblem) { inset:20%; opacity:1; }
+${A} .con-medal-read__dial .con-emblem__core { stroke-width:2.4; }
+${A} .con-medal-read__dial[data-state="earned"] .con-medal__body {
+  background:radial-gradient(circle,#102635 0 54%,#091016 55% 57%,transparent 58%),
+    repeating-conic-gradient(#44250488 0deg 1deg,transparent 1deg 6deg),
+    linear-gradient(135deg,#fff6be,#bf7617 32%,#60320a 50%,#ffda76 74%,#8c4114); }
+@media (min-height:620px) and (min-width:1001px) {
+  ${A} > .con-medal-read:has(> .con-medal-read__dial) { display:flex; align-items:flex-start; flex-direction:column; gap:8px; padding:clamp(18px,2vw,36px); }
+  ${A} > .con-medal-read > .con-medal-read__dial { --ms:clamp(124px,min(13vw,22vh),248px); width:var(--ms); height:var(--ms); margin:0 0 16px !important; align-self:flex-start; }
+  ${A} > .con-medal-read > .con-medal-read__dial:has(.con-medal-read__rim) { margin:0 0 36px 22px !important; }
+}
 `;
 
 const CSS = STATISTICS + ACHIEVEMENTS;

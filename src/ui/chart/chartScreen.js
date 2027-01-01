@@ -4691,6 +4691,10 @@ export const chartScreen = {
     this._tradeToggle = rootEl.querySelector('.gm-trade-toggle');
     this._tradeToggle?.addEventListener('click', () => {
       this._deckOpen = this._deckEl.hidden;
+      if (this._deckOpen && this._insetInspectors()) {
+        this._showDetails(false);
+        this._root.scrollTop = 0;
+      }
       this._lastDeckKey = null;
       this._chromeRectCache = this._clearFieldCache = null;
       this._domRefreshPending = this._drawPending = true;
@@ -5964,12 +5968,32 @@ _stepAnimation(now, dtSec = 0) {
     return intel;
   },
 
+  _insetInspectors() {
+    const root = this._root;
+    if (root?.ownerDocument?.documentElement?.dataset?.sfMobile !== '1') return false;
+    const panel = root.querySelector('.gm-right-inspector');
+    return !!(panel && root.ownerDocument.defaultView?.getComputedStyle?.(panel)?.getPropertyValue('--gm-inset-details'));
+  },
+
   _showDetails(open) {
     if (!this._detailsToggle) return;
     this._detailsToggle.setAttribute('aria-expanded', String(open));
     const panel = this._root.querySelector('.gm-right-inspector');
     panel.hidden = !open;
-    if (open && document.documentElement?.dataset?.sfMobile === '1') panel.scrollIntoView?.({ block: 'nearest' });
+    if (open && document.documentElement?.dataset?.sfMobile === '1') {
+      if (this._insetInspectors()) {
+        if (this._deckEl && !this._deckEl.hidden) {
+          this._deckEl.hidden = true;
+          this._tradeToggle?.setAttribute('aria-expanded', 'false');
+          this._deckOpen = false;
+          this._lastDeckKey = null;
+        }
+        // The inspector shares the stage. Scrolling its ancestors would
+        // move the Close key offscreen and change the aiming coordinates.
+        this._root.scrollTop = 0;
+        panel.scrollTop = 0;
+      } else panel.scrollIntoView?.({ block:'nearest' });
+    }
     this._clearFieldCache = null;
     this._drawPending = true;
   },
@@ -7536,7 +7560,7 @@ _stepAnimation(now, dtSec = 0) {
       sortBy: this._deckSortMode,
     });
     // Closed until the player has read prices at both ends of a route; their own choice wins after that.
-    const open = this._deckOpen ?? hasPricedRoute(this._deckRoutes);
+    const open = this._deckOpen ?? (hasPricedRoute(this._deckRoutes) && !this._insetInspectors());
     if (this._deckEl) this._deckEl.hidden = !open;
     this._tradeToggle?.setAttribute('aria-expanded', String(open));
     // Six rows, no more: the foot is a glance, not a ledger.

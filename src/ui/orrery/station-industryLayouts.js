@@ -47,6 +47,19 @@ ${D} .sx-fab-in__q { justify-self:end; }
   ${D} .orr-ind-chain .orr-chain__label:has(> .orr-chain__reason) .orr-chain__verb > .orr-chain__wayout { margin-left:auto !important; }
   ${D} .orr-ind-chain .orr-chain__reason-leader { display:none !important; }
 }
+/* Keep stock and output legible even at a station without a furnace. */
+${D} .orr-ind-chain .orr-chain__label.is-ghost { opacity:.9; }
+${D} .orr-ind-chain .orr-chain__pict .is-lit { fill:#f5ebd5; }
+${D} .orr-ind-chain .orr-chain__pict .is-mid { fill:#98b5c6; }
+${D} .orr-ind-chain .orr-chain__pict .is-shade { fill:#58738c; }
+${D} .orr-ind-chain .orr-chain__verb > button.orr-chain__wayout {
+  font-weight:700 !important; color:#ffcc74 !important; background:#1b1a16 !important;
+  border:1px solid #b78b48 !important; }
+${D} .orr-ind-chain .orr-chain__verb > button.orr-chain__wayout:is(:hover,:focus-visible) {
+  color:#16120d !important; background:#ffc458 !important; }
+${D} .orr-ind-chain .orr-chain__verb > button.orr-chain__wayout::before { color:inherit; }
+${D} .orr-ind-chain .orr-chain__label .orr-chain__reason { font-weight:700 !important; }
+${D} .orr-ind-chain .orr-chain__ringhit:is(:hover,:focus-visible) { outline:2px solid #ffd077; outline-offset:2px; border-radius:50%; }
 /* riveted plate: the fabrication reading & blueprint rack wear the station plate skin */
 @media (min-width:651px) {
 ${FAB} {
@@ -188,6 +201,39 @@ ${D} .sx-ind .sx-fab-build.orr-lampkey:not(:disabled):is(:hover, :focus-visible)
    the card pays for its own pad by trimming that extra so FABRICATE stays reachable */
 @media (min-width:651px) and (max-width:1100px) and (max-height:640px) {
   ${FAB} { padding:8px 10px 40px !important; } }
+/* One label per recipe input. Position the column as a unit so a long
+   Market action can never paint on top of the next material. */
+.orr-ind-chain .orr-chain__materials {
+  position:absolute; inset:0 auto 0 0; width:var(--materials-width); display:flex;
+  flex-direction:column; justify-content:space-evenly; gap:5px; pointer-events:none; }
+${FAB} .orr-ind-chain .orr-chain__materials .orr-chain__label.is-left,
+.orr-ind-chain .orr-chain__materials .orr-chain__label.is-left {
+  position:static !important; inset:auto !important; transform:none !important;
+  width:100% !important; max-width:none !important; white-space:normal !important;
+  flex:none; display:block !important; line-height:1.15; }
+.orr-ind-chain .orr-chain__materials button { pointer-events:auto; }
+${FAB} .orr-chain__materials .orr-chain__label.is-left :is(.orr-chain__name,.orr-chain__count) {
+  display:inline !important; line-height:1.18 !important; font-size:clamp(13px,1.1vw,18px) !important; }
+${FAB} .orr-chain__materials .orr-chain__label.is-left .orr-chain__count { margin-left:.45em !important; }
+${FAB} .orr-chain__materials .orr-chain__label.is-left :is(.orr-chain__verb,.orr-chain__yard) {
+  display:block !important; margin-top:3px !important; line-height:1.2 !important; }
+@media (min-width:801px) and (max-width:1100px) {
+  ${FAB} .orr-ind-chain .orr-chain__label:has(> .orr-chain__reason) {
+    top:0 !important; right:0 !important; left:auto !important; max-width:32% !important;
+    width:auto !important; align-items:end !important; text-align:right !important; }
+  ${FAB} .orr-ind-chain .orr-chain__label.is-below {
+    transform:none !important; left:calc(var(--product-x) - 15%) !important; width:30% !important;
+    align-items:center !important; text-align:center !important; }
+  ${FAB} .orr-ind-chain .orr-chain__label.is-below :is(.orr-chain__qty,.orr-chain__unit) { text-align:center !important; }
+}
+@media (min-width:801px) {
+  ${FAB} .orr-ind-chain.orr-chain { min-height:max(168px,calc(var(--orr-chain-input-count) * 91px)) !important; }
+  ${FAB} .orr-chain__materials .orr-chain__label.is-left .orr-chain__verb > .orr-chain__source {
+    margin-top:0 !important; padding:4px 6px !important; white-space:normal !important; font-size:13px !important; letter-spacing:0 !important; }
+}
+@media (min-width:801px) and (max-width:1100px) {
+  ${FAB} .orr-ind-chain.orr-chain { min-height:max(244px,calc(var(--orr-chain-input-count) * 114px)) !important; }
+}
 `;
 
 export function injectOrreryStationIndustry(doc = globalThis.document) {

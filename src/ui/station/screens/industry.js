@@ -527,6 +527,7 @@ export function createIndustryScreen(ctx) {
         return { nameHtml: escapeHtml(matName(id)), have, need, verbHtml, glyph: glyphFor(id, 'material'),
           noteHtml: source ? escapeHtml(source.word) : '' };
       }),
+      operation: bp.category,
       process: CAT_LABEL[bp.category] || bp.category,
       timeLabel: buildDuration(bp) ? `${buildDuration(bp)} s` : 'instant',
       output: { qty: bp.outputs.qty || 1, unit: `${escapeHtml(niceName(bp.outputs.id, bp.outputs.kind))} · per run`, glyph: glyphFor(bp.outputs.id, bp.outputs.kind) },
@@ -689,6 +690,7 @@ export function createIndustryScreen(ctx) {
   function select(id, focus) {
     if (!id) return;
     if (hold && !hold.done) endHold();
+    if (selectedId !== id) stageEl.scrollTop = 0;
     selectedId = id;
     const state = ctx.state || {};
     renderAll(state);
