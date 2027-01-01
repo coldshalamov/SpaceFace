@@ -3767,7 +3767,9 @@ export const missionStoryOps = {
     const restoredActive = [];
     for (const a of data.active || []) {
       const row = {
-        ...a, targetEntityIds: [], _escorteeId: null, _escorteeArrived: false,
+        // The generation token is meaningless once its id is gone: reset it with the id so a
+        // respawned lead is never judged against the life of the hull that held the id last run.
+        ...a, targetEntityIds: [], _escorteeId: null, _escorteeGeneration: null, _escorteeArrived: false,
         status: a.status || 'active',
       };
       // Saves from before the fair start carry the story-installed 47-A cold-start job with no

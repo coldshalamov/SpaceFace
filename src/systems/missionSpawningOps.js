@@ -1411,7 +1411,8 @@ export const missionSpawningOps = {
           this._stampMissionTargetIdentity(ent, m, i);
           if (isLead) {
             m._escorteeId = ent.id;
-            if (glass) m._escorteeGeneration = occupantGenerationOf(ent);
+            // Match the adoption path. A recycled id can still have a loss in the queue.
+            m._escorteeGeneration = occupantGenerationOf(ent);
             m._escorteeArrived = false;
           }
           m.targetEntityIds.push(ent.id);
