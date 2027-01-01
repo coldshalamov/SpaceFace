@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DRONES, TRADERS } from '../src/data/automation.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { automationScreen, describeAutomationPurchase } from '../src/ui/screens/automationPanel.js';
+import { automationNextAction, automationScreen, describeAutomationPurchase } from '../src/ui/screens/automationPanel.js';
 import { describeTechNodeReadiness } from '../src/ui/screens/techTree.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
@@ -83,8 +83,58 @@ test('the income strip is a readout: every type prints its rate and they add up 
   assert.deepEqual(read('drones'), ['150', '2 drones']);
   assert.deepEqual(read('traders'), ['-20', '1 trader']);
   assert.deepEqual(read('outposts'), ['720', '1 outpost']);
-  assert.deepEqual(read('fleet'), ['—', '0 escorts'], 'escorts earn nothing, so no rate is claimed');
-  assert.deepEqual(read('purse'), ['850', 'gross cr per minute']);
+  assert.equal(flow.querySelector('[data-node="fleet"]'), null, 'escorts earn nothing, so they have no place in it');
+  assert.deepEqual(read('purse'), ['850', 'before upkeep']);
+});
+
+const HUB = { id: 'o1', defId: 'outpost_habhub', status: 'producing', ratePerMin: 720 };
+
+test('the dial is the share of the income you keep, and no ceiling is left in it', (t) => {
+  const dial = (automation) => {
+    const root = board(t, gameState({ automation }));
+    return { kept: 100 - Number(root.querySelector('[data-gaugefill]').style.strokeDashoffset),
+      spent: parseFloat(root.querySelector('[data-gaugeghost]').style.strokeDasharray) };
+  };
+  assert.deepEqual(dial({}), { kept: 0, spent: 0 }, 'no machines, an empty dial');
+  const one = dial({ outposts: [HUB] });
+  assert.ok(Math.abs(one.kept - 87.5) < 0.1 && Math.abs(one.spent - 12.5) < 0.1, '90 of 720 goes to upkeep');
+  assert.deepEqual(dial({ outposts: [HUB, { ...HUB, id: 'o2' }] }), one, 'a bigger fleet on the same terms reads the same');
+  assert.deepEqual(dial({ outposts: [{ ...HUB, ratePerMin: 10 }] }), { kept: 0, spent: 100 }, 'upkeep eats it all');
+});
+
+test('a machine that has stopped earns nothing, is named first, and its key is the act that restarts it', (t) => {
+  const state = gameState({ automation: {
+    drones: [{ id: 'd1', defId: 'drone_mk1', status: 'mining', ratePerMin: 100 }],
+    outposts: [{ ...HUB, status: 'distressed' }],
+    accumulators: { upkeepDebt: 540 },
+  } });
+  const root = board(t, state);
+  assert.equal(root.querySelector('[data-node="purse"] b').textContent, '100', 'its last rate is not income');
+
+  const next = automationNextAction(state);
+  assert.deepEqual([next.title, next.cta, next.action, next.targetRef, next.tab],
+    ['Hab Hub has stopped: upkeep unpaid', 'Pay 540 cr', 'resumeOutpost', 'o1', 'outposts']);
+
+  state.player.credits = 40;
+  const short = automationNextAction(state);
+  assert.match(short.body, /It owes 540 cr\. You need 500 cr more\./);
+  assert.deepEqual([short.action, short.tab], ['switchTab', 'outposts'], 'a key that would be refused is not offered');
+});
+
+test('the board opens where something has stopped, and never offers a key to the tab already open', (t) => {
+  const state = gameState({ automation: {
+    drones: [{ id: 'd1', defId: 'drone_mk1', status: 'distressed', ratePerMin: 100 }], outposts: [HUB] } });
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const bar = (tab) => {
+    const screen = Object.create(automationScreen);
+    screen._ctx = { state }; screen._tab = tab; screen._cycleNote = '';
+    const host = dom.document.createElement('div');
+    screen._renderOperationsBoard(host);
+    return host.querySelector('.au-cta');
+  };
+  assert.equal(bar('drones'), null);
+  assert.equal(bar('outposts').dataset.act, 'switchTab');
 });
 
 test('nothing on the board poses as a control: every button acts on the fleet, a tab or the screen', (t) => {

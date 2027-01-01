@@ -6,7 +6,7 @@
 //
 // Export: automationScreen  (id 'automation'). No 'three' import.
 
-import { ensureStyle } from '../kit/style.js';
+import { injectAutomationLayout } from '../orrery/automationLayouts.js';
 import { DRONES, TRADERS, BUILDABLE_OUTPOSTS as OUTPOSTS, AUTO_BALANCE } from '../../data/automation.js';
 import { MODULES } from '../../data/modules.js';
 import { CLAIM_REFINERY_RECIPES } from '../../data/sites.js';
@@ -14,7 +14,7 @@ import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { TECH_NODES } from '../../data/tech.js';
 import {
   automationReadProjection, droneBayCapacityForState, droneRecoveryCost,
-  normalizeAutomationRecordId, passiveCapPerMinForTier,
+  normalizeAutomationRecordId,
 } from '../../systems/automationReadModel.js';
 import { claimBodies } from '../../systems/claimsReadModel.js';
 import { seedCharterOffer, seedCharterRecord, SEED_CHARTER_STATION, SEED_CHARTER_SECTOR } from '../../systems/seedCharter.js';
@@ -29,9 +29,8 @@ import { entitySpanHtml } from '../entityResolver.js';
 import { enhanceSelects } from '../uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
-import { assetName, industryReadoutFromState, renderIndustryStrip, traderCycleLine } from './industryReadout.js';
+import { traderCycleLine } from './industryReadout.js';
 import { paintLostAssets } from '../automationSummary.js';
-import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { SECTORS } from '../../data/sectors.js';
@@ -56,18 +55,17 @@ function trackedVesselAtBerth(state, ship) {
     && !sj.yards?.[ship.vesselId] && !sj.fleetOperations?.[ship.vesselId]);
 }
 
-/** Earnings are ceilings on one shared bucket; depot receipts settle physical throughput. */
+/** What a drone's ore is worth before upkeep; a depot program is paid by its own sale receipts. */
 export function describeDroneEarnings(state, assetOrDef = {}) {
   const def = DRONES.find((d) => d.id === (assetOrDef.defId || assetOrDef.id)) || assetOrDef;
   const grossPerMin = (def.mineRate || 0) * 60 * DRONE_DISPLAY_ORE_VALUE * Math.max(1, assetOrDef.count || 1);
-  const capPerMin = passiveCapPerMin(state);
-  if (assetOrDef.program?.kind === 'custom') return { settlement: 'throughput', grossPerMin: 0, capPerMin,
-    cappedPerMin: null, text: 'Shipment sales · settled at the actual sale receipt' };
+  if (assetOrDef.program?.kind === 'custom') return { settlement: 'throughput', grossPerMin: 0,
+    text: 'Shipment sales · settled at the actual sale receipt' };
   if (assetOrDef.program?.templateId === 'mine_to_depot') {
-    return { settlement: 'throughput', grossPerMin, capPerMin, cappedPerMin: null, text: 'Depot sales · settled at the actual sale receipt' };
+    return { settlement: 'throughput', grossPerMin, text: 'Depot sales · settled at the actual sale receipt' };
   }
   // OVH-12: the shared ceiling is retired — output value is the honest figure.
-  return { settlement: 'passive', grossPerMin, capPerMin, cappedPerMin: null,
+  return { settlement: 'passive', grossPerMin,
     text: `Up to ${compactCr(Math.round(grossPerMin))} cr per minute before upkeep` };
 }
 
@@ -354,716 +352,6 @@ export function describeOutpostOperation(outpost = {}, def = {}) {
 /** The bare figure, for a line that words its own unit. */
 const BARE = Object.freeze({ bare: true });
 
-const STYLE_ID = 'sf-automation-style';
-// A desktop window 760px wide or narrower. A phone (data-sf-mobile) has its own sheet in
-// orrery/mobileScreenLayouts.js, so these rules leave it alone.
-const AU_NARROW = 'html:root:not([data-sf-mobile="1"]) body #screens #sf-automation.au-orrery';
-// the flat-system block at the end of the sheet: one :root above every rule above it, on every size for the
-// plate and the words, on desktop only for the keys' geometry (the phone sheet keeps its own layout)
-const AU_FLAT = 'html:root:root body #screens #sf-automation.au-orrery';
-const AU_FLAT_D = 'html:root:root:not([data-sf-mobile="1"]) body #screens #sf-automation.au-orrery';
-const CSS = `
-/* Operations board on the shared plate vocabulary (styles/menu.css): one flat dark surface, a
-   19px title, tabs and buttons that match Settings / Codex / Help, IBM Plex for words and Plex
-   Mono for numerals. Every size is in px at or above the 12px floor — the previous block sized
-   text in em against the 15px root (.62em = 9.3px), which check:type-floor cannot see. */
-#sf-automation { width: min(94vw, 1100px); height: min(88vh, 860px); display: flex; flex-direction: column;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, #0d1527) 0%, color-mix(in srgb, var(--panel) 92%, #050a14) 100%);
-  border: 1px solid var(--panel-edge); border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  overflow: hidden; pointer-events: auto;
-  font-family: var(--sf-body-face); font-size: 14px; color: var(--ink); }
-#sf-automation .au-head { padding: 18px 24px 14px; border-bottom: 1px solid var(--panel-edge);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, transparent 100%);
-  display: flex; flex-direction: column; gap: 12px; }
-#sf-automation .au-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-#sf-automation .au-top-right { display: flex; align-items: center; gap: 16px; }
-#sf-automation .au-title { font-family: var(--sf-display-face); font-weight: 700; font-size: 19px; line-height: 1.2;
-  letter-spacing: .06em; text-transform: uppercase; color: var(--ink); display: flex; align-items: center; gap: 10px; }
-#sf-automation .au-title::before { content: ''; display: inline-block; width: 4px; height: 16px; background: var(--accent); border-radius: 2px; box-shadow: 0 0 8px var(--accent); }
-#sf-automation .au-credits { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink); background: color-mix(in srgb, var(--panel-2) 60%, transparent); padding: 4px 10px; border-radius: 3px; border: 1px solid var(--panel-edge); }
-#sf-automation .au-close { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
-  padding: 6px 14px; border-radius: 4px; color: var(--ink-dim); background: color-mix(in srgb, var(--panel-2) 50%, transparent); border: 1px solid var(--panel-edge); box-shadow: none; cursor: pointer; transition: all .15s ease; }
-#sf-automation .au-close:hover { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); translate: 0 -1px; }
-#sf-automation .au-close:active { translate: 0 1px; }
-#sf-automation .au-close:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-#sf-automation .au-income { display: flex; align-items: center; gap: 14px; font-size: 13px; background: color-mix(in srgb, var(--panel) 40%, transparent); padding: 8px 12px; border-radius: 4px; border: 1px solid var(--panel-edge); }
-#sf-automation .au-income .lbl { color: var(--ink-dim); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-#sf-automation .au-income .val { color: var(--accent); font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-weight: 600; text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 30%, transparent); }
-#sf-automation .au-capbar { flex: 1; height: 8px; border-radius: 3px; background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--panel-edge); position: relative; overflow: hidden; min-width: 120px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5); }
-#sf-automation .au-capfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-  background: linear-gradient(90deg, #38bdf8 0%, var(--accent) 100%); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent); transition: width .18s ease; }
-#sf-automation .au-captxt { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
-#sf-automation .au-tabs { display: flex; gap: 6px; flex-wrap: wrap; background: rgba(0, 0, 0, 0.25); padding: 4px; border-radius: 2px; border: 1px solid var(--panel-edge); width: fit-content; }
-#sf-automation .au-tab { padding: 6px 16px; font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ink-dim); background: transparent; border: 1px solid transparent; border-radius: 4px; box-shadow: none; cursor: pointer; transition: all .15s ease; }
-#sf-automation .au-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.05); }
-#sf-automation .au-tab:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
-#sf-automation .au-tab.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 70%, transparent); color: var(--ink); font-weight: 700; box-shadow: inset 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent), 0 1px 4px rgba(0,0,0,0.3); text-shadow: none; }
-#sf-automation .au-body { flex: 1; overflow-y: auto; padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; scrollbar-color: rgba(148, 178, 205, 0.25) transparent; }
-#sf-automation .au-command { display: grid; grid-template-columns: minmax(240px, 1.08fr) minmax(0, 1.92fr);
-  gap: 14px; align-items: stretch; }
-#sf-automation .au-next, #sf-automation .au-summary {
-  border: 1px solid var(--panel-edge); border-radius: 2px; background: color-mix(in srgb, var(--panel-2) 55%, transparent);
-  padding: 16px 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
-#sf-automation .au-next { display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--accent); }
-#sf-automation .au-kicker { font-family: var(--sf-body-face); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--accent); }
-#sf-automation .au-next-title { font-size: 15px; font-weight: 600; color: var(--ink); }
-#sf-automation .au-next-body { font-size: 13px; line-height: 1.5; color: var(--ink-dim); }
-#sf-automation .au-next-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 6px; }
-#sf-automation .au-next-meta { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-dim); }
-#sf-automation .au-cta { padding: 8px 16px; white-space: nowrap; border: 1px solid var(--accent); border-radius: 4px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 90%, #fff) 0%, var(--accent) 100%); color: #020617; font-weight: 700; font-size: 13px; box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 35%, transparent); cursor: pointer; transition: all .15s ease; }
-#sf-automation .au-cta:hover { filter: brightness(1.1); translate: 0 -1px; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 50%, transparent); }
-#sf-automation .au-cta:active { translate: 0 1px; box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 25%, transparent); }
-#sf-automation .au-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-#sf-automation .au-metric { min-width: 0; overflow: hidden; overflow-wrap: break-word; border: 1px solid var(--panel-edge); border-radius: 4px;
-  background: color-mix(in srgb, var(--panel) 70%, transparent); padding: 10px 12px; transition: border-color .15s ease, background .15s ease; }
-#sf-automation .au-metric:hover { border-color: var(--panel-edge-2); background: color-mix(in srgb, var(--panel) 85%, transparent); }
-#sf-automation .au-metric .k { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ink-dim); }
-#sf-automation .au-metric .v { margin-top: 4px; font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; color: var(--ink); }
-#sf-automation .au-metric .s { margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
-#sf-automation .au-metric__part { white-space: nowrap; }
-#sf-automation .au-note { font-size: 13px; color: var(--ink-dim); line-height: 1.45; margin-top: 6px; }
-#sf-automation .au-industry { margin: 0; }
-#sf-automation .au-industry .au-note { margin-top: 0; }
-#sf-automation .au-industry-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-#sf-automation .au-industry-rows li { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.4; color: var(--ink); }
-html body #screens #sf-automation.au-orrery .au-industry-rows li { color: rgb(var(--au-bone)); font-size: 13px; }
-#sf-automation .au-section-h { font-family: var(--sf-body-face); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--ink-dim); border-bottom: 1px solid var(--panel-edge); padding-bottom: 8px; margin-bottom: 2px; }
-#sf-automation .au-card { display: flex; align-items: center; gap: 16px; padding: 14px 16px;
-  background: color-mix(in srgb, var(--panel-2) 55%, transparent); border: 1px solid var(--panel-edge); border-radius: 2px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
-#sf-automation .au-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--panel-edge)); background: color-mix(in srgb, var(--panel-2) 70%, transparent); box-shadow: 0 4px 16px rgba(0,0,0,0.25); }
-#sf-automation .au-card .nm { font-size: 15px; font-weight: 600; color: var(--ink); }
-#sf-automation .au-card .meta { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-dim); margin-top: 5px;
-  display: flex; gap: 14px; flex-wrap: wrap; }
-#sf-automation .au-card .grow { flex: 1; min-width: 0; }
-#sf-automation .au-card button { padding: 7px 16px; white-space: nowrap; font-size: 13px; border-radius: 4px; box-shadow: none; cursor: pointer; transition: all .15s ease; }
-#sf-automation .au-card button:not(:disabled):active { translate: 0 1px; }
-#sf-automation .au-card.au-outpost { align-items: stretch; padding: 14px 16px; }
-#sf-automation .au-card.au-outpost > .au-recall { align-self: center; min-height: 38px; }
-#sf-automation .au-outpost-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-#sf-automation .au-outpost-head .nm { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-#sf-automation .au-outpost-flow { display: grid; grid-template-columns: minmax(150px, 1fr) 30px minmax(145px, .92fr) 30px minmax(170px, 1.12fr);
-  align-items: stretch; gap: 5px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--panel-edge); border-radius: 4px;
-  background: color-mix(in srgb, var(--panel) 60%, transparent); }
-#sf-automation .au-flow-node, #sf-automation .au-flow-core { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
-#sf-automation .au-flow-core { padding: 5px 8px; text-align: center; border-left: 1px solid var(--panel-edge); border-right: 1px solid var(--panel-edge); }
-#sf-automation .au-flow-k { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
-#sf-automation .au-flow-node strong, #sf-automation .au-flow-core strong { overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: 13px; }
-#sf-automation .au-flow-core strong { white-space: normal; }
-#sf-automation .au-flow-v { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-dim); }
-#sf-automation .au-flow-v + .au-flow-v { margin-top: 1px; }
-#sf-automation .au-storebar { width: 72px; height: 6px; margin-left: 5px; border-radius: 2px; background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--panel-edge); overflow: hidden; display: inline-block; vertical-align: middle; }
-#sf-automation .au-storebar > i { display: block; height: 100%; }
-#sf-automation .au-flow-link { align-self: center; position: relative; height: 1px; background: var(--panel-edge-2); }
-#sf-automation .au-flow-link::after { content: ''; position: absolute; right: -1px; top: -3px; width: 6px; height: 6px;
-  border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); color: var(--ink-mute); }
-#sf-automation .au-outpost-flow[data-state="producing"] .au-flow-link { background: var(--good); }
-#sf-automation .au-outpost-flow[data-state="producing"] .au-flow-link::after { color: var(--good); }
-#sf-automation .au-outpost-flow[data-state="starved"] .au-flow-link,
-#sf-automation .au-outpost-flow[data-state="storage_full"] .au-flow-link { background: var(--warn); }
-#sf-automation .au-outpost-flow[data-state="starved"] .au-flow-link::after,
-#sf-automation .au-outpost-flow[data-state="storage_full"] .au-flow-link::after { color: var(--warn); }
-#sf-automation .au-outpost-flow[data-state="raided"] .au-flow-link,
-#sf-automation .au-outpost-flow[data-state="distressed"] .au-flow-link { background: var(--danger); }
-#sf-automation .au-outpost-flow[data-state="raided"] .au-flow-link::after,
-#sf-automation .au-outpost-flow[data-state="distressed"] .au-flow-link::after { color: var(--danger); }
-#sf-automation .au-operation-status { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-#sf-automation .au-operation-status::before { content: ''; width: 6px; height: 6px; border: 1px solid currentColor; transform: rotate(45deg); }
-#sf-automation .au-operation-status.ok { color: var(--good); }
-#sf-automation .au-operation-status.warn { color: var(--warn); }
-#sf-automation .au-operation-status.bad { color: var(--danger); }
-#sf-automation .au-operation-status.neutral { color: var(--ink-dim); }
-#sf-automation .au-miner-ops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--panel-edge); border-radius: 4px;
-  background: color-mix(in srgb, var(--panel) 60%, transparent); }
-#sf-automation .au-miner-ops .au-flow-k { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
-#sf-automation .au-miner-ops strong { display: block; margin-top: 2px; font-size: 13px; color: var(--ink); }
-#sf-automation .au-card button.au-refuel { background: color-mix(in srgb, var(--accent) 15%, transparent); border: 1px solid var(--accent); color: var(--accent); font-weight: 600; }
-#sf-automation .au-card button.au-refuel:hover { background: color-mix(in srgb, var(--accent) 28%, transparent); translate: 0 -1px; box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 30%, transparent); }
-#sf-automation .au-outpost-detail,
-#sf-automation .au-outpost-more { margin-top: 8px; font-size: 13px; color: var(--ink-dim); }
-#sf-automation .au-outpost-detail summary,
-#sf-automation .au-outpost-more summary { width: fit-content; cursor: pointer; color: var(--accent); font-weight: 600; }
-#sf-automation .au-outpost-detail summary:focus-visible,
-#sf-automation .au-outpost-more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-#sf-automation .au-outpost-detail .au-detail-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; background: rgba(0,0,0,0.2); padding: 8px 10px; border-radius: 4px; border: 1px solid var(--panel-edge); }
-#sf-automation .au-outpost-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-#sf-automation .au-outpost-actions button { min-height: 38px; }
-/* Closed disclosures must not let their hidden content participate in layout — same
-   content-visibility ghost-box class as the Armory manifest guard. */
-#sf-automation details:not([open]) > *:not(summary) { display: none; }
-/* Verbs: the primary (buy / deploy) is the one accent fill; ordering is an accent outline; recall
-   is destructive and stays a quiet danger outline. */
-#sf-automation .au-buy { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 90%, #fff) 0%, var(--accent) 100%); border-color: var(--accent); color: #020617; font-weight: 700; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); }
-#sf-automation .au-buy:hover:not(:disabled) { filter: brightness(1.1); translate: 0 -1px; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 45%, transparent); }
-#sf-automation .au-buy:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
-#sf-automation .au-order { background: color-mix(in srgb, var(--panel-2) 60%, transparent); border-color: var(--accent); color: var(--ink); font-weight: 600; }
-#sf-automation .au-order:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); translate: 0 -1px; border-color: var(--accent); }
-#sf-automation .au-recall { background: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger); font-weight: 600; }
-#sf-automation .au-recall:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 22%, transparent); border-color: var(--danger); translate: 0 -1px; box-shadow: 0 0 10px color-mix(in srgb, var(--danger) 30%, transparent); }
-#sf-automation .au-empty { font-size: 13px; color: var(--ink-dim); padding: 12px 14px; line-height: 1.5; background: color-mix(in srgb, var(--panel-2) 30%, transparent); border: 1px dashed var(--panel-edge); border-radius: 4px; }
-#sf-automation .au-pill { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px;
-  border: 1px solid var(--panel-edge); color: var(--ink-dim); background: rgba(0,0,0,0.25); }
-#sf-automation .au-pill.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); background: color-mix(in srgb, var(--good) 12%, transparent); }
-#sf-automation .au-pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
-#sf-automation .au-pill.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); }
-#sf-automation .au-program-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
-#sf-automation .au-program-label { font-size: 12px; font-weight: 600; color: var(--ink-dim); letter-spacing: .06em; text-transform: uppercase; }
-#sf-automation .au-program { font-family: var(--sf-body-face); font-size: 13px; padding: 4px 8px; border-radius: 3px;
-  background: var(--panel); color: var(--ink); border: 1px solid var(--panel-edge); cursor: pointer; }
-#sf-automation .au-program-badge { font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); margin-left: 6px; }
-#sf-automation .au-minibar { width: 90px; height: 6px; border-radius: 2px; background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--panel-edge); overflow: hidden; display: inline-block; vertical-align: middle; }
-#sf-automation .au-minibar > i { display: block; height: 100%; background: linear-gradient(90deg, #10b981, #34d399); }
-#sf-automation .au-locked { font-size: 13px; color: var(--warn); }
-html body #screens #sf-automation.au-orrery .au-shop .nm > .au-locked--mark {
-  display: inline-block; width: 11px; height: 11px; margin-left: 9px; vertical-align: -1px;
-  /* the unlit lamp: a 1px bone outline of the cut shape, no dark fill, no words — the dotted
-     verb beside it already names the research that unlocks the tier. */
-  background-image:
-    linear-gradient(to bottom right, transparent 42%, rgb(var(--au-bone) / .5) 42%, rgb(var(--au-bone) / .5) 58%, transparent 58%),
-    linear-gradient(rgb(var(--au-bone) / .5), rgb(var(--au-bone) / .5)),
-    linear-gradient(rgb(var(--au-bone) / .5), rgb(var(--au-bone) / .5)),
-    linear-gradient(rgb(var(--au-bone) / .5), rgb(var(--au-bone) / .5)),
-    linear-gradient(rgb(var(--au-bone) / .5), rgb(var(--au-bone) / .5));
-  background-size: 5px 5px, calc(100% - 5px) 1px, 1px 100%, 100% 1px, 1px calc(100% - 5px);
-  background-position: right top, left top, left top, left bottom, right bottom;
-  background-repeat: no-repeat; }
-@media (max-width: 760px) {
-  #sf-automation .au-command { grid-template-columns: 1fr; }
-  #sf-automation .au-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #sf-automation .au-outpost-flow { grid-template-columns: 1fr; }
-  #sf-automation .au-flow-link { display: none; }
-  #sf-automation .au-flow-node, #sf-automation .au-flow-core { padding: 5px 0; text-align: left; border-left: 0; border-right: 0; }
-}
-@media (forced-colors: active) {
-  #sf-automation, #sf-automation .au-next, #sf-automation .au-summary, #sf-automation .au-metric, #sf-automation .au-card {
-    background: Canvas; color: CanvasText; border-color: CanvasText;
-  }
-}
-/* ---- ORRERY r1 (A2): ONE glass surface inside one hairline edge. Every rule keys off .au-orrery so it beats
-   the LEGACY AU overrides in deckplate/screens.js. Palette law: bone rgb(236 230 216) rest light,
-   ice rgb(223 238 255) motion only, one amber Hand + one amber Lamp Key, red threat only. */
-html body #screens #sf-automation.au-orrery {
-  --au-bone: 236 230 216;
-  --au-ice: 223 238 255;
-  /* ui-polish-460: a 1px bone hairline at 10px radius frames the glass like the menus' other cards;
-     the four loose corner brackets it wore are gone. */
-  border: 1px solid rgb(var(--au-bone) / .22); border-radius: 2px;
-  background: linear-gradient(180deg, rgb(10 13 18 / .94) 0%, rgb(6 8 12 / .94) 100%);
-  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
-  position: relative;
-  /* The glass fits the instrument: no void below the last rung. Long ledgers still scroll. */
-  height: auto; max-height: min(88vh, 860px);
-}
-html body #screens #sf-automation.au-orrery::before,
-html body #screens #sf-automation.au-orrery::after { content: none; }
-/* O2 header: amber audit — title pip goes bone, purse is a bone Counter, CLOSE is a dotted word. */
-html body #screens #sf-automation.au-orrery .au-head { padding: 14px 26px 10px; gap: 8px; border-bottom: 0; background: none; }
-html body #screens #sf-automation.au-orrery .au-title::before {
-  width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--au-bone)); box-shadow: none; }
-html body #screens #sf-automation.au-orrery .au-credits {
-  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 2px 0;
-  font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 600;
-  letter-spacing: .06em; color: rgb(var(--au-bone)); }
-html body #screens #sf-automation.au-orrery .au-close {
-  border: 0; border-radius: 0; background: none; box-shadow: none; min-height: 0; padding: 4px 2px;
-  font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .14em;
-  text-transform: uppercase; color: rgb(var(--au-bone) / .75);
-  text-decoration: underline dotted rgb(var(--au-bone) / .55); text-decoration-thickness: 1px;
-  text-underline-offset: 5px; cursor: pointer; }
-html body #screens #sf-automation.au-orrery .au-close:hover { color: rgb(var(--au-bone)); translate: none; filter: none; }
-html body #screens #sf-automation.au-orrery .au-close::after { display: none; }
-/* O3 (A4+A7): the income row is an instrument — Arc Gauge, rolling Counter, ghost headroom,
-   and the asset-flow strip running into the purse. No bar, no box. */
-html body #screens #sf-automation.au-orrery .au-income {
-  display: flex; align-items: center; gap: 14px; padding: 6px 2px;
-  border: 0; border-radius: 0; background: none; box-shadow: none; }
-html body #screens #sf-automation.au-orrery .au-gauge { width: 64px; height: 40px; flex: none; overflow: visible; }
-html body #screens #sf-automation.au-orrery .au-gauge__track {
-  fill: none; stroke: rgb(var(--au-bone) / .22); stroke-width: 1; }
-html body #screens #sf-automation.au-orrery .au-gauge__ghost {
-  fill: none; stroke: rgb(var(--au-bone) / .5); stroke-width: 2; stroke-linecap: butt; }
-html body #screens #sf-automation.au-orrery .au-gauge__fill {
-  fill: none; stroke: rgb(var(--au-bone) / .95); stroke-width: 3; stroke-linecap: butt; }
-html body #screens #sf-automation.au-orrery .au-gauge__bead {
-  fill: rgb(var(--au-bone)); stroke: rgb(var(--au-bone) / .28); stroke-width: 4; }
-html body #screens #sf-automation.au-orrery .au-gauge__tick {
-  stroke: rgb(var(--au-bone) / .45); stroke-width: 1; }
-html body #screens #sf-automation.au-orrery .au-gauge__tick--ghost {
-  stroke: rgb(var(--au-bone) / .55); stroke-width: 2; }
-html body #screens #sf-automation.au-orrery .au-meter { display: flex; flex-direction: column; gap: 1px; min-width: 128px; }
-html body #screens #sf-automation.au-orrery .au-income .lbl {
-  font-size: 12px; letter-spacing: .16em; color: rgb(var(--au-bone) / .55); }
-html body #screens #sf-automation.au-orrery .au-income .val {
-  font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-weight: 600;
-  font-size: 20px; line-height: 1.1; color: rgb(var(--au-bone)); text-shadow: none; }
-html body #screens #sf-automation.au-orrery .au-digit { display: inline-block; }
-html body #screens #sf-automation.au-orrery .au-digit.is-new { animation: au-roll .32s ease-out; }
-@keyframes au-roll { from { transform: translateY(-55%); opacity: .2; } to { transform: none; opacity: 1; } }
-html body #screens #sf-automation.au-orrery .au-captxt {
-  font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 12px;
-  letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--au-bone) / .6); white-space: nowrap; }
-html body #screens #sf-automation.au-orrery .au-flow {
-  flex: 1; display: flex; align-items: stretch; gap: 0; min-width: 0; margin-left: 6px; }
-html body #screens #sf-automation.au-orrery .au-node {
-  flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; }
-html body #screens #sf-automation.au-orrery .au-node__ring {
-  width: 22px; height: 22px; flex: none; border-radius: 50%;
-  border: 2px solid rgb(var(--au-bone) / .75); }
-html body #screens #sf-automation.au-orrery .au-node[data-live="1"] .au-node__ring {
-  border-color: rgb(var(--au-bone)); box-shadow: 0 0 0 3px rgb(var(--au-bone) / .14); }
-html body #screens #sf-automation.au-orrery .au-node--purse .au-node__ring {
-  border-radius: 0; transform: rotate(45deg) scale(.72); border-color: rgb(var(--au-bone)); }
-html body #screens #sf-automation.au-orrery .au-flow__cap {
-  align-self: center; flex: none; white-space: nowrap; margin-right: 12px;
-  font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .14em;
-  text-transform: uppercase; color: rgb(var(--au-bone) / .55); }
-html body #screens #sf-automation.au-orrery .au-node__t { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
-html body #screens #sf-automation.au-orrery .au-node__t b {
-  font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-weight: 600;
-  font-size: 14px; color: rgb(var(--au-bone)); }
-html body #screens #sf-automation.au-orrery .au-node__t i {
-  font-style: normal; font-family: var(--sf-body-face); font-weight: 600; font-size: 12px;
-  letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--au-bone) / .6); }
-html body #screens #sf-automation.au-orrery .au-node__beam {
-  position: relative; flex: 1; height: 12px; margin-left: 8px; min-width: 14px;
-  background:
-    linear-gradient(rgb(var(--au-bone) / .7), rgb(var(--au-bone) / .7)) center / 100% 1px no-repeat,
-    linear-gradient(rgb(var(--au-bone) / .18), rgb(var(--au-bone) / .18)) center / 100% 5px no-repeat; }
-html body #screens #sf-automation.au-orrery .au-node__beam i {
-  position: absolute; top: 50%; left: 0; width: 4px; height: 4px; border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: rgb(var(--au-ice)); box-shadow: 0 0 6px 2px rgb(var(--au-ice) / .55); }
-/* the traveller is the node's live state in motion — it only runs while the node is live,
-   never as idle chrome (motion means state change) */
-html body #screens #sf-automation.au-orrery .au-node.is-live .au-node__beam i {
-  animation: au-pulse 2.8s linear infinite; }
-html body #screens #sf-automation.au-orrery .au-node[data-live="0"] .au-node__beam i { display: none; }
-/* r2 F2: the parked bead sits mid-beam at rest (stills show it), sized by cr/min; the dormant
-   0-state keeps a hollow ghost bead so the machine reads alive-but-idle, not dead. */
-html body #screens #sf-automation.au-orrery .au-node__beam b {
-  position: absolute; top: 50%; left: 46%; width: 4px; height: 4px; border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: rgb(var(--au-ice)); box-shadow: 0 0 6px 2px rgb(var(--au-ice) / .55); }
-html body #screens #sf-automation.au-orrery .au-node[data-live="0"] .au-node__beam b {
-  width: 6px; height: 6px; background: transparent; box-shadow: none;
-  border: 1px solid rgb(var(--au-ice) / .6); }
-@keyframes au-pulse { from { left: 4%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } to { left: 92%; opacity: 0; } }
-html.sf-reduce-motion body #screens #sf-automation.au-orrery .au-digit.is-new { animation: none; }
-/* r2 F9: under reduced motion the traveller rests and the parked bead stays mid-beam — pulses
-   park, they never vanish, and every numeral beside them is untouched. */
-html.sf-reduce-motion body #screens #sf-automation.au-orrery .au-node__beam i { display: none; }
-/* polish28w: desktop strip reads as a stepper — ring, count and beam share one axis, the class
-   word sits under it. The two-line text block used to straddle the axis, so each beam ran out of
-   the end of TRADERS/OUTPOSTS/FLEET and into the next ring. (.au-node__t is display:contents so
-   the count and word take their own cells; no markup change.) */
-@media (min-width: 761px) {
-  html body #screens #sf-automation.au-orrery .au-node {
-    display: grid; grid-template-columns: auto auto minmax(14px, 1fr); grid-template-rows: auto auto;
-    align-items: center; column-gap: 7px; row-gap: 3px; padding: 2px 0; }
-  html body #screens #sf-automation.au-orrery .au-node__ring { grid-area: 1 / 1; }
-  html body #screens #sf-automation.au-orrery .au-node__t { display: contents; }
-  html body #screens #sf-automation.au-orrery .au-node__t b { grid-area: 1 / 2; line-height: 1; }
-  html body #screens #sf-automation.au-orrery .au-node__t i {
-    grid-area: 2 / 1 / 3 / 4; line-height: 1.1; white-space: nowrap; }
-  html body #screens #sf-automation.au-orrery .au-node__beam { grid-area: 1 / 3; margin: 0 10px 0 3px; }
-  /* the caption rides the ring axis, not the middle of the two rows */
-  html body #screens #sf-automation.au-orrery .au-flow__cap { align-self: flex-start; margin-top: 6px; line-height: 15px; }
-}
-/* O4 (A3): tabs are stations on an arc rail — bone dotted words, ticks to the spine,
-   and the ONE amber Hand (arm + bead) riding the chosen station. */
-html body #screens #sf-automation.au-orrery .au-tabs {
-  position: relative; gap: 0 26px; padding: 0 4px 16px; border: 0; background: none; box-shadow: none; }
-html body #screens #sf-automation.au-orrery .au-tabs::before {
-  content: ""; position: absolute; left: -6px; right: -6px; bottom: 4px; height: 30px;
-  border-bottom: 2px solid rgb(var(--au-bone) / .5); border-radius: 0 0 50% 50%; pointer-events: none; }
-html body #screens #sf-automation.au-orrery .au-tab {
-  position: relative; min-height: 0; padding: 2px 2px 10px; border: 0; background: none; box-shadow: none;
-  font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .14em;
-  text-transform: uppercase; color: rgb(var(--au-bone) / .6);
-  text-decoration: underline dotted rgb(var(--au-bone) / .45); text-decoration-thickness: 1px;
-  text-underline-offset: 5px; text-shadow: none; cursor: pointer; }
-html body #screens #sf-automation.au-orrery .au-tab:nth-child(2),
-html body #screens #sf-automation.au-orrery .au-tab:nth-child(3) { margin-top: 5px; }
-html body #screens #sf-automation.au-orrery .au-tab:hover { color: rgb(var(--au-bone)); background: none; }
-html body #screens #sf-automation.au-orrery .au-tab::after {
-  content: ""; position: absolute; left: 50%; bottom: -1px; width: 2px; height: 11px; margin-left: -1px;
-  background: rgb(var(--au-bone) / .55); }
-html body #screens #sf-automation.au-orrery .au-tab.active {
-  color: rgb(var(--au-bone)); background: none; box-shadow: none; text-shadow: none;
-  text-decoration-style: solid; text-decoration-color: rgb(var(--au-bone) / .8); }
-html body #screens #sf-automation.au-orrery .au-tab.active::after {
-  height: 12px; bottom: -3px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-html body #screens #sf-automation.au-orrery .au-tab.active::before {
-  content: ""; position: absolute; left: 50%; bottom: -9px; width: 7px; height: 7px; margin-left: -3.5px;
-  border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px 2px var(--accent); }
-/* O5 (A2+A1): the ops board is a dossier on the glass, not two cards — flat, tight, bone. */
-html body #screens #sf-automation.au-orrery .au-body { padding: 12px 26px 16px; gap: 10px; min-height: 0; }
-html body #screens #sf-automation.au-orrery .au-command {
-  gap: 20px; grid-template-columns: minmax(270px, 1.15fr) minmax(0, 1.85fr); }
-html body #screens #sf-automation.au-orrery .au-next,
-html body #screens #sf-automation.au-orrery .au-summary {
-  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; }
-html body #screens #sf-automation.au-orrery .au-next { gap: 3px; border-left: 0; }
-html body #screens #sf-automation.au-orrery .au-kicker { color: rgb(var(--au-bone) / .55); }
-html body #screens #sf-automation.au-orrery .au-next-title { font-size: 15px; }
-html body #screens #sf-automation.au-orrery .au-next-body {
-  font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical; overflow: hidden; }
-html body #screens #sf-automation.au-orrery .au-next-row { margin-top: 2px; padding-top: 2px; }
-html body #screens #sf-automation.au-orrery .au-next-meta { font-size: 12px; }
-/* 761–1100 wide (960×540): five flow nodes beside the gauge left ~90px each, so DRONES/TRADERS/
-   OUTPOSTS ran under the next ring. The strip takes its own row under the gauge; the board card's
-   cost sits on its own line above the button instead of wrapping into it. */
-@media (min-width: 761px) and (max-width: 1100px) {
-  html body #screens #sf-automation.au-orrery .au-income { flex-wrap: wrap; row-gap: 4px; }
-  html body #screens #sf-automation.au-orrery .au-flow { flex: 1 0 100%; margin-left: 0; }
-  html body #screens #sf-automation.au-orrery .au-node__t i { letter-spacing: .08em; }
-  html body #screens #sf-automation.au-orrery .au-next-row { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
-  html body #screens #sf-automation.au-orrery .au-next-meta { flex: 1 0 100%; }
-  html body #screens #sf-automation.au-orrery .au-next-body { -webkit-line-clamp: 3; }
-  /* drone rungs: five stat columns clipped "upkeep"; range and upkeep take a second line
-     (doubled class: the base track rule sits later in this sheet) */
-  html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta { grid-auto-flow: row; grid-template-columns: 10ch 20ch 10ch; row-gap: 2px; }
-}
-html body #screens #sf-automation.au-orrery .au-summary { gap: 14px; align-content: start; padding-top: 2px; }
-/* polish134: 761–1100 wide and ≤580 tall (960×540): the stacked head (gauge, strip, rail) and a
-   three-row board card pushed DEPLOYED DRONES onto the bottom bracket, so the fold cut a header
-   in half. The head tightens, the board's cost rides beside its button again, and the body fades
-   out over its last 24px so the fold reads as a scroll edge, not a clipped line. */
-@media (min-width: 761px) and (max-width: 1100px) and (max-height: 580px) {
-  html body #screens #sf-automation.au-orrery .au-head { padding: 12px 26px 4px; gap: 4px; }
-  html body #screens #sf-automation.au-orrery .au-income { padding: 0 2px; row-gap: 2px; }
-  html body #screens #sf-automation.au-orrery .au-command { grid-template-columns: minmax(340px, 1.2fr) minmax(0, 1.8fr); }
-  html body #screens #sf-automation.au-orrery .au-next-row { flex-wrap: nowrap; justify-content: space-between; }
-  html body #screens #sf-automation.au-orrery .au-next-meta { flex: 0 1 auto; }
-  html body #screens #sf-automation.au-orrery .au-body { padding-bottom: 28px;
-    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent); }
-  html body #screens #sf-automation.au-orrery .au-metric .v { white-space: nowrap; }
-}
-/* ui-polish-433: on taller desktop windows below the 1080p band (e.g. 1280×720) the board's purchase rungs scrolled out
-   under the frame's corner brackets on a hard cut (MK3 sliced at the glass edge). The body fades
-   over its last 24px there too, with the padding to let the last rung scroll clear of the fade. */
-@media (min-width: 761px) and (min-height: 581px) and (max-height: 999px) {
-  html body #screens #sf-automation.au-orrery .au-body { padding-bottom: 28px;
-    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent); }
-}
-/* polish134: under ~860 wide the 340px board column left the stats too narrow, so NET FLOW broke
-   as "0 / cr/min"; the stat gutters tighten and columns size to their values, keeping the board. */
-@media (min-width: 761px) and (max-width: 860px) and (max-height: 580px) {
-  html body #screens #sf-automation.au-orrery .au-summary { grid-template-columns: repeat(4, auto); column-gap: 12px; }
-}
-/* Match the other desktop plates' readable scale at 1080p. Touch keeps its own sizing. */
-@media (min-width: 1800px) and (max-width: 2199px) and (min-height: 1000px) {
-  ${AU_NARROW} { zoom: 1.14; }
-}
-/* ≤760 wide desktop window: the 270px board column, the five-node strip beside the gauge and
-   the one-line purchase rungs only fit from 761px, so below it the strip names ran into the next
-   ring, the board's cost sat on its sentence and the rung stats printed under the verbs. The strip
-   takes its own row as a wrapping set of steppers, the board stacks over the summary, and each
-   rung puts its stats on wrapping lines with the verbs under them. */
-@media (max-width: 760px) {
-  ${AU_NARROW} { width: min(96vw, 760px); }
-  ${AU_NARROW} .au-head { padding: 14px 20px 8px; }
-  ${AU_NARROW} .au-body { padding: 10px 20px 14px; }
-  ${AU_NARROW} .au-top { flex-wrap: wrap; row-gap: 6px; }
-  ${AU_NARROW} .au-income { flex-wrap: wrap; row-gap: 10px; }
-  ${AU_NARROW} .au-flow { flex: 1 0 100%; margin-left: 0; display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px 14px; }
-  ${AU_NARROW} .au-flow__cap { grid-column: 1 / -1; margin: 0; }
-  ${AU_NARROW} .au-node { display: grid; grid-template-columns: auto auto minmax(14px, 1fr); grid-template-rows: auto auto;
-    align-items: center; column-gap: 7px; row-gap: 3px; }
-  ${AU_NARROW} .au-node__ring { grid-area: 1 / 1; }
-  ${AU_NARROW} .au-node__t { display: contents; }
-  ${AU_NARROW} .au-node__t b { grid-area: 1 / 2; line-height: 1; }
-  ${AU_NARROW} .au-node__t i { grid-area: 2 / 1 / 3 / 4; line-height: 1.1; white-space: nowrap; letter-spacing: .08em; }
-  ${AU_NARROW} .au-node__beam { grid-area: 1 / 3; margin: 0 4px 0 3px; }
-  ${AU_NARROW} .au-tabs { gap: 0 20px; }
-  ${AU_NARROW} .au-tab { letter-spacing: .1em; }
-  ${AU_NARROW} .au-command { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  ${AU_NARROW} .au-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  ${AU_NARROW} .au-next-body { -webkit-line-clamp: 3; }
-  ${AU_NARROW} .au-next-row { flex-wrap: wrap; justify-content: flex-start; row-gap: 8px; }
-  ${AU_NARROW} .au-next-meta { flex: 1 0 100%; }
-  /* ui-polish-535: the phone body is a 440px scroller under a 300px head, and its fold sliced DEPLOYED DRONES
-     in half right on the plate's bottom rule (390×844). The body takes the desktop bands' 24px foot fade,
-     with the padding to let the last row scroll clear of it, so the fold reads as a scroll edge. */
-  ${AU_NARROW} .au-body { padding-bottom: 28px;
-    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent); }
-  ${AU_NARROW} .au-shop { flex-wrap: wrap; row-gap: 4px; column-gap: 20px; }
-  ${AU_NARROW} .au-shop .grow { flex: 1 0 100%; }
-  ${AU_NARROW} .au-shop .meta { display: flex; flex-wrap: wrap; gap: 2px 16px; }
-  ${AU_NARROW} .au-shop .meta > span { overflow: visible; }
-}
-@media (max-width: 520px) {
-  ${AU_NARROW} .au-title { font-size: 17px; }
-  ${AU_NARROW} .au-top-right { flex: 1 0 100%; justify-content: space-between; }
-  ${AU_NARROW} .au-flow { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px 12px; }
-  /* polish178: at 375 the four rail stations wrapped, so FLEET dropped onto the arc under DRONES
-     and its tick hit the Hand. On phones the stations spread across the full rail on one row. */
-  ${AU_NARROW} .au-tabs { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between;
-    width: auto; gap: 0 8px; }
-  ${AU_NARROW} .au-tab { letter-spacing: .08em; }
-  ${AU_NARROW} .au-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  ${AU_NARROW} .au-shop .grow { grid-template-columns: minmax(0, 1fr); }
-  ${AU_NARROW} .au-shop .meta { grid-column: 1; }
-}
-html body #screens #sf-automation.au-orrery .au-metric {
-  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; }
-html body #screens #sf-automation.au-orrery .au-metric:hover { border: 0; background: none; }
-html body #screens #sf-automation.au-orrery .au-metric .v { font-size: 17px; }
-/* polish179: on phones the five nodes wrapped three-and-two, leaving FLEET and CR/MIN
-   stranded under the first row. The cr/min total rides the caption row and the four classes share
-   one row, so the strip reads as a single line. The summary sub-lines balance so
-   ASSETS no longer leaves "outposts" alone on a third line. */
-@media (max-width: 520px) {
-  ${AU_NARROW} .au-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
-  ${AU_NARROW} .au-flow__cap { grid-area: 1 / 1 / 2 / 4; align-self: center; }
-  ${AU_NARROW} .au-node--purse { grid-area: 1 / 4 / 2 / 5; justify-self: end; }
-  ${AU_NARROW} .au-node__t i { letter-spacing: .02em; }
-  ${AU_NARROW} .au-metric .s { text-wrap: balance; }
-}
-/* O6 (A6): the route Beam — bone band with bloom geometry, ice pulse travelling to the berth. */
-html body #screens #sf-automation.au-orrery .au-route { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-html body #screens #sf-automation.au-orrery .au-route__from,
-html body #screens #sf-automation.au-orrery .au-route__to {
-  font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .12em;
-  text-transform: uppercase; color: rgb(var(--au-bone) / .75); white-space: nowrap; }
-html body #screens #sf-automation.au-orrery .au-route__to { color: rgb(var(--au-bone)); }
-html body #screens #sf-automation.au-orrery .au-route__beam {
-  position: relative; flex: 1; height: 12px; min-width: 40px;
-  /* r2 F4: 4px under-stroke at bone .38 (holds >=2:1 on glass) with the 1px 11:1 core on
-     top — bloom geometry, no live filters. */
-  background:
-    linear-gradient(rgb(var(--au-bone) / .8), rgb(var(--au-bone) / .8)) center / 100% 1px no-repeat,
-    linear-gradient(rgb(var(--au-bone) / .38), rgb(var(--au-bone) / .38)) center / 100% 4px no-repeat; }
-html body #screens #sf-automation.au-orrery .au-route__beam i {
-  position: absolute; top: 50%; left: 0; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
-  background: rgb(var(--au-ice)); box-shadow: 0 0 7px 2px rgb(var(--au-ice) / .6); }
-/* the pulse travels only while a route is plotted — the strip's live state, not ambient motion */
-html body #screens #sf-automation.au-orrery .au-route.is-plotted .au-route__beam i {
-  animation: au-pulse 2.4s linear infinite; }
-html.sf-reduce-motion body #screens #sf-automation.au-orrery .au-route__beam i { animation: none; left: 46%; }
-/* O7a (A1+A2): purchase tiers are one-line ladder rungs (name + stats + verb), the helper
-   unfolding on hover/focus; the grey notice strip is a leader-note line; no boxes anywhere. */
-html body #screens #sf-automation.au-orrery .au-section-h { padding-bottom: 4px; margin-bottom: 0; }
-html body #screens #sf-automation.au-orrery .au-card {
-  position: relative; border: 0; border-radius: 0; background: none; box-shadow: none;
-  padding: 10px 0 10px 16px; gap: 14px; }
-html body #screens #sf-automation.au-orrery .au-card:hover { border: 0; background: none; box-shadow: none; }
-html body #screens #sf-automation.au-orrery .au-card::before {
-  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px;
-  background: rgb(var(--au-bone) / .4); }
-html body #screens #sf-automation.au-orrery .au-card:hover::before,
-html body #screens #sf-automation.au-orrery .au-card:focus-within::before { background: rgb(var(--au-bone) / .85); }
-html body #screens #sf-automation.au-orrery .au-shop { padding: 7px 0 7px 16px; align-items: center; }
-/* r2 F5: fixed columns for vertical scan — a name column plus a per-ladder stat grid, still one
-   line per rung so the 1280 fold does not move. */
-html body #screens #sf-automation.au-orrery .au-shop .grow {
-  display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 2px 16px; align-items: baseline; }
-html body #screens #sf-automation.au-orrery .au-shop--drones .grow { grid-template-columns: 92px minmax(0, 1fr); }
-html body #screens #sf-automation.au-orrery :is(.au-shop--traders, .au-shop--outposts) .grow { grid-template-columns: 150px minmax(0, 1fr); }
-html body #screens #sf-automation.au-orrery .au-shop .nm {
-  grid-column: 1; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html body #screens #sf-automation.au-orrery .au-shop .meta {
-  grid-column: 2; margin-top: 0; min-width: 0; font-size: 12px; display: grid; grid-auto-flow: column;
-  justify-content: stretch; gap: 10px; }
-html body #screens #sf-automation.au-orrery .au-shop .meta > span {
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* Fixed tracks sized to measured content; the last column is fluid so the grid can never run
-   under the verbs — column starts still align across rungs. */
-html body #screens #sf-automation.au-orrery .au-shop--drones .meta {
-  grid-template-columns: 10ch 20ch 10ch 9ch minmax(0, 1fr); }
-html body #screens #sf-automation.au-orrery .au-shop--traders .meta {
-  grid-template-columns: 10ch 10ch 8ch 10ch minmax(0, 1fr); }
-html body #screens #sf-automation.au-orrery .au-shop--outposts .meta {
-  grid-auto-flow: row; grid-template-columns: 9ch 13ch 10ch minmax(0, 1fr); }
-html body #screens #sf-automation.au-orrery .au-shop--outposts .meta > span:first-child {
-  grid-column: 1 / -1; }
-html body #screens #sf-automation.au-orrery .au-shop--fleet .meta {
-  grid-template-columns: 24ch max-content; }
-/* polish133: the drone earnings line ("Up to ~113 cr/min capped · shared ceiling, before upkeep")
-   had a 20ch track, so it ended in an ellipsis jammed against "buffer" on every rung. On desktop
-   the four short stats keep aligned columns and the earnings sentence takes its own line under
-   them, whole; ≤760 keeps its wrapping flex row with the sentence last. */
-@media (min-width: 761px) {
-  html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta {
-    grid-auto-flow: row; grid-template-columns: 11ch 11ch 10ch 21ch; row-gap: 2px; }
-  html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta > span:nth-child(2) {
-    grid-column: 1 / -1; }
-}
-html body #screens #sf-automation.au-orrery .au-shop.au-shop--drones .meta > span:nth-child(2) {
-  order: 1; white-space: normal; overflow: visible; text-overflow: clip; }
-html body #screens #sf-automation.au-orrery .au-shop .au-note {
-  display: none; grid-column: 1 / -1; margin-top: 2px; font-size: 12px; }
-html body #screens #sf-automation.au-orrery .au-shop:hover .au-note,
-html body #screens #sf-automation.au-orrery .au-shop:focus-within .au-note { display: block; }
-html body #screens #sf-automation.au-orrery .au-empty {
-  border: 0; border-radius: 0; background: none; box-shadow: none; position: relative;
-  padding: 2px 0 2px 16px; font-size: 13px; }
-html body #screens #sf-automation.au-orrery .au-empty::before {
-  content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px;
-  background: rgb(var(--au-bone) / .55); }
-html body #screens #sf-automation.au-orrery .au-locked { color: rgb(var(--au-bone) / .8); }
-/* O7b (A5): every verb except the Lamp Key is a dotted word. Disabled verbs are a 1px bone
-   outline of the cut shape — a lamp unlit, never a dark chip. */
-html body #screens #sf-automation.au-orrery .au-card button {
-  box-sizing: border-box; min-height: 0; padding: 4px 2px; border: 0; border-radius: 0;
-  background: none; box-shadow: none; filter: none; opacity: 1; translate: none;
-  font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .14em;
-  text-transform: uppercase; color: rgb(var(--au-bone) / .85); text-shadow: none;
-  text-decoration: underline dotted rgb(var(--au-bone) / .5); text-decoration-thickness: 1px;
-  text-underline-offset: 5px; cursor: pointer; white-space: nowrap; }
-html body #screens #sf-automation.au-orrery .au-card button::after { display: none; }
-html body #screens #sf-automation.au-orrery .au-card button:hover:not(:disabled) {
-  color: rgb(var(--au-bone)); background: none; box-shadow: none; filter: none;
-  text-decoration-style: solid; text-decoration-color: rgb(var(--au-bone) / .85); }
-html body #screens #sf-automation.au-orrery .au-card button:active:not(:disabled) { translate: none; }
-html body #screens #sf-automation.au-orrery .au-card button:disabled {
-  border: 0; box-shadow: none; background: none;
-  color: rgb(var(--au-bone) / .55); opacity: 1; filter: none; cursor: default;
-  padding: 4px 2px;
-  text-decoration: underline dotted rgb(var(--au-bone) / .4); text-decoration-thickness: 1px;
-  text-underline-offset: 5px; }
-/* O7c: amber audit — status ambers go bone (red keeps threat only); deployed instruments flat. */
-html body #screens #sf-automation.au-orrery :is(.au-pill, .au-program-badge) {
-  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
-  color: rgb(var(--au-bone) / .7); }
-html body #screens #sf-automation.au-orrery .au-pill.warn {
-  color: rgb(var(--au-bone)); text-decoration: underline dotted rgb(var(--au-bone) / .6);
-  text-underline-offset: 3px; border: 0; }
-html body #screens #sf-automation.au-orrery .au-pill.ok { color: rgb(var(--au-bone)); border: 0; }
-html body #screens #sf-automation.au-orrery .au-pill.bad { color: var(--danger); border: 0; }
-html body #screens #sf-automation.au-orrery .au-operation-status.warn { color: rgb(var(--au-bone)); }
-html body #screens #sf-automation.au-orrery .au-outpost-flow[data-state="starved"] .au-flow-link,
-html body #screens #sf-automation.au-orrery .au-outpost-flow[data-state="storage_full"] .au-flow-link {
-  background: rgb(var(--au-bone) / .7); }
-html body #screens #sf-automation.au-orrery .au-outpost-flow[data-state="starved"] .au-flow-link::after,
-html body #screens #sf-automation.au-orrery .au-outpost-flow[data-state="storage_full"] .au-flow-link::after {
-  color: rgb(var(--au-bone) / .7); }
-html body #screens #sf-automation.au-orrery :is(.au-outpost-flow, .au-miner-ops) {
-  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 8px 0; }
-html body #screens #sf-automation.au-orrery .au-flow-core { border-left: 0; border-right: 0; }
-html body #screens #sf-automation.au-orrery .au-outpost-detail summary,
-html body #screens #sf-automation.au-orrery .au-outpost-more summary {
-  color: rgb(var(--au-bone) / .85); text-decoration: underline dotted rgb(var(--au-bone) / .5);
-  text-underline-offset: 4px; }
-html body #screens #sf-automation.au-orrery .au-outpost-detail .au-detail-row {
-  background: none; border: 0; border-radius: 0; padding: 6px 0; }
-html body #screens #sf-automation.au-orrery .au-program {
-  border: 0; border-radius: 0; background: none; box-shadow: none; color: rgb(var(--au-bone)); }
-/* polish273: purchase rungs and the empty notice were loose rows hung on a 2px tick, so the
-   Drone Bay read as unframed text. Each rung is now its own hairline card (faint fill, radius 8)
-   with the tick dropped, and the empty notice is a dashed well — the same card language as the
-   Records Wall and Help keycaps. Spacing and the one-line rung layout are unchanged. */
-html body #screens #sf-automation.au-orrery .au-shop {
-  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 2px;
-  background: rgb(var(--au-bone) / .025); padding: 6px 14px; margin-top: 4px; }
-html body #screens #sf-automation.au-orrery .au-shop:hover,
-html body #screens #sf-automation.au-orrery .au-shop:focus-within {
-  border: 1px solid rgb(var(--au-bone) / .34); background: rgb(var(--au-bone) / .05); }
-html body #screens #sf-automation.au-orrery .au-shop::before { display: none; }
-html body #screens #sf-automation.au-orrery .au-empty {
-  border: 1px dashed rgb(var(--au-bone) / .22); border-radius: 2px;
-  background: rgb(var(--au-bone) / .02); padding: 6px 14px; margin-top: 4px; }
-html body #screens #sf-automation.au-orrery .au-empty::before { display: none; }
-/* polish289: the four summary readings (ASSETS / NET FLOW / CAP LOAD / LIFETIME) floated as loose
-   text beside the board while every rung under them sat in a hairline card, so the board's numbers
-   read as unframed. They now share one hairline strip in the rungs' card language (radius 8, bone
-   .16 edge, faint fill), each reading in its own cell split by 1px rules. The rules are inset
-   shadows clipped by the strip, so 4-across and 2×2 both draw clean edges. Desktop and narrow
-   windows only; the touch sheet (data-sf-mobile) keeps its own stack. */
-${AU_NARROW} .au-summary {
-  align-self: start; gap: 0; column-gap: 0; padding: 0; overflow: hidden;
-  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 2px; background: rgb(var(--au-bone) / .025); }
-${AU_NARROW} .au-summary > .au-metric,
-${AU_NARROW} .au-summary > .au-metric:hover {
-  padding: 9px 14px 10px; background: none;
-  box-shadow: -1px 0 0 rgb(var(--au-bone) / .14), 0 -1px 0 rgb(var(--au-bone) / .14); }
-${AU_NARROW} .au-summary > .au-metric .v { margin-top: 3px; }
-/* 761–1100 wide (960×540) the cells are ~120px: a 10px inset keeps "gross 0 - upkeep 0" on one line */
-@media (min-width: 761px) and (max-width: 1100px) {
-  ${AU_NARROW} .au-summary > .au-metric,
-  ${AU_NARROW} .au-summary > .au-metric:hover { padding: 8px 10px 9px; }
-}
-/* polish289b: ≤760 wide (390×844, 560×800) the 2×2 strip stood ~30px taller than the loose
-   readings, so DEPLOYED DRONES was cut at the panel's bottom fold and the strip's corners ran into
-   the corner brackets. Cells tighten (padding, value gap, sub-line leading) and the strip insets
-   8px from the body edge, so it sits clear of the brackets and the heading stays whole. */
-@media (max-width: 760px) {
-  ${AU_NARROW} .au-summary { margin: 0 8px; }
-  ${AU_NARROW} .au-summary > .au-metric,
-  ${AU_NARROW} .au-summary > .au-metric:hover { padding: 5px 10px 6px; }
-  ${AU_NARROW} .au-summary > .au-metric .v { margin-top: 1px; line-height: 1.15; }
-  ${AU_NARROW} .au-summary > .au-metric .s { line-height: 1.25; }
-}
-/* polish297: 521–760 wide (560×800) the five nodes wrapped four-and-one, leaving CR/MIN
-   alone on a second row, and the ~120px summary cells broke "gross 0 - upkeep 0" and stacked
-   ASSETS three lines deep. As on phones, the cr/min total rides the caption row and the four
-   classes share one row; the cells inset 8px and their sub-lines balance. */
-@media (min-width: 521px) and (max-width: 760px) {
-  ${AU_NARROW} .au-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 14px; }
-  ${AU_NARROW} .au-flow__cap { grid-area: 1 / 1 / 2 / 4; align-self: center; }
-  ${AU_NARROW} .au-node--purse { grid-area: 1 / 4 / 2 / 5; justify-self: end; }
-  ${AU_NARROW} .au-summary > .au-metric,
-  ${AU_NARROW} .au-summary > .au-metric:hover { padding: 5px 8px 6px; }
-  ${AU_NARROW} .au-summary > .au-metric .s { text-wrap: balance; }
-}
-
-/* ---- the flat system (src/ui/orrery/stationFlatLayouts.js) ---------------------------------- */
-/* The panel speaks the game's flat system: a flat plate, flat dark keys and one flat gold key, every label in
-   sentence case without tracking. The arc rail and its Hand under the tabs are retired (a tab is a key, as on
-   every other tab strip); no ring, bead or beam carries a glow. */
-${AU_FLAT} { background: #141416; border: 1px solid rgb(255 255 255 / .13); }
-${AU_FLAT} :where(*) { text-shadow: none; }
-${AU_FLAT} :is(.au-title, .au-close, .au-credits, .au-income .lbl, .au-captxt, .au-flow__cap, .au-node__t i, .au-tab, .au-kicker, .au-metric .k,
-  .au-section-h, .au-flow-k, .au-pill, .au-program-label, .au-card button, .au-route__from, .au-route__to, .au-cta) {
-  text-transform: none !important; letter-spacing: 0 !important; }
-${AU_FLAT} :is(.au-income .lbl, .au-captxt, .au-flow__cap, .au-node__t i, .au-kicker, .au-metric .k, .au-section-h, .au-flow-k, .au-route__from) {
-  color: rgb(242 240 234 / .64); }
-${AU_FLAT} .au-title { font-size: 24px; line-height: 1.15; }
-${AU_FLAT} .au-title::before { content: none; display: none; }
-${AU_FLAT} .au-node[data-live="1"] .au-node__ring { box-shadow: none; }
-${AU_FLAT} .au-node__beam i, ${AU_FLAT} .au-node__beam b, ${AU_FLAT} .au-route__beam i { box-shadow: none; }
-${AU_FLAT} :is(.au-shop, .au-empty, .au-summary) { border-color: rgb(255 255 255 / .13); background: #0f1012; }
-${AU_FLAT} .au-shop:hover, ${AU_FLAT} .au-shop:focus-within { border-color: rgb(255 255 255 / .13); background: #0f1012; }
-${AU_FLAT} .au-summary > .au-metric, ${AU_FLAT} .au-summary > .au-metric:hover { box-shadow: -1px 0 0 rgb(255 255 255 / .08), 0 -1px 0 rgb(255 255 255 / .08); }
-/* tabs are keys: the current one by its gold edge */
-${AU_FLAT_D} .au-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; width: auto; }
-${AU_FLAT_D} .au-tabs::before { content: none; display: none; }
-${AU_FLAT_D} .au-tab, ${AU_FLAT_D} .au-tab:nth-child(2), ${AU_FLAT_D} .au-tab:nth-child(3) {
-  margin-top: 0; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea; text-decoration: none; }
-${AU_FLAT_D} .au-tab:hover { background: #26262a; color: #f2f0ea; }
-${AU_FLAT_D} .au-tab.active { background: rgb(242 185 80 / .14); border-color: #f2b950; color: #ffd98c; }
-${AU_FLAT_D} .au-tab::before, ${AU_FLAT_D} .au-tab::after { content: none !important; display: none !important; }
-${AU_FLAT_D} .au-close { text-decoration: none; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea; }
-${AU_FLAT_D} .au-close:hover { background: #26262a; color: #f2f0ea; }
-/* every verb in a rung is a dark key; the board's one verb is the flat gold key */
-${AU_FLAT_D} .au-card button { min-height: 30px; padding: 4px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea;
-  text-decoration: none; font-size: 13px; }
-${AU_FLAT_D} .au-card button:hover:not(:disabled) { background: #26262a; color: #f2f0ea; text-decoration: none; }
-${AU_FLAT_D} .au-card button:disabled { border-color: rgb(255 255 255 / .08); background: #1a1a1d; color: rgb(242 240 234 / .64); text-decoration: none; }
-${AU_FLAT_D} .au-cta { clip-path: none; border: 1px solid #f2b950; border-radius: 2px; background: #f2b950; color: #141414; box-shadow: none; filter: none; translate: none;
-  font-size: 15px; font-weight: 700; padding: 8px 18px; }
-${AU_FLAT_D} .au-cta:hover, ${AU_FLAT_D} .au-cta:active { background: #ffcf5c; border-color: #ffcf5c; box-shadow: none; filter: none; translate: none; }
-`;
-
-
-
 export const automationScreen = {
   id: 'automation',
   _ctx: null,
@@ -1073,15 +361,11 @@ export const automationScreen = {
   _bodySig: '',
 
   mount(rootEl, ctx) {
-    ensureStyle(globalThis.document, STYLE_ID, CSS);
-    injectOrreryMobileScreens();
+    injectAutomationLayout();
     injectOrrery(); // the arrival rise (.orr-rise) rides the orrery token sheet
     this._ctx = ctx;
     this._root = rootEl;
     rootEl.id = 'sf-automation';
-    // au-orrery: the ORRERY r1 skin below keys off this class so it strictly beats the
-    // LEGACY AU overrides in deckplate/screens.js regardless of sheet order.
-    rootEl.classList.add('au-orrery');
     rootEl.innerHTML = `
       <div class="au-head">
         <div class="au-top">
@@ -1106,14 +390,14 @@ export const automationScreen = {
             <circle class="au-gauge__bead" data-gaugebead r="3" cx="6" cy="34" />
           </svg>
           <div class="au-meter">
-            <span class="lbl">EST. NET VALUE</span>
-            <span class="val" data-rate>0 cr per minute</span>
-            <span class="au-captxt" data-captxt>cap —</span>
+            <span class="lbl">Estimated, after upkeep</span>
+            <span class="val" data-rate>0 cr a minute</span>
+            <span class="au-captxt" data-captxt></span>
           </div>
           <div class="au-flow" data-flow></div>
         </div>
         <div class="au-tabs" data-tabs>
-          ${TABS.map((t) => `<button class="au-tab" data-tab="${t.id}">${t.label}</button>`).join('')}
+          ${TABS.map((t) => `<button class="au-tab" data-tab="${t.id}">${t.label}<span class="au-tab__n" data-tab-n></span></button>`).join('')}
         </div>
       </div>
       <div class="au-body" data-body></div>`;
@@ -1199,6 +483,7 @@ export const automationScreen = {
     // Arrival pass (ORRERY §3.5): only an open choreographs; a signature-change re-render
     // while the board is open stays silent.
     this._arriving = true;
+    this._tab = openingTab(this._auto(), this._tab);
     this.refresh(this._ctx, { forceBody: true });
     this._arriving = false;
   },
@@ -1262,10 +547,6 @@ export const automationScreen = {
     return Math.max(1, Math.min(5, cap));
   },
 
-  _passiveCapPerMin() {
-    return passiveCapPerMin(this._ctx.state);
-  },
-
   // current passive rate: sum of net (income - upkeep) across deployed assets.
   _currentRatePerMin() {
     return summarizeAutomationOperations(this._ctx.state).netRatePerMin;
@@ -1276,103 +557,63 @@ export const automationScreen = {
     const cr = this._els && this._els.cr;
     if (cr) cr.textContent = formatCredits(st.player && st.player.credits, null, BARE);
 
-    const rate = this._currentRatePerMin();
-    const cap = this._passiveCapPerMin();
+    const { grossRatePerMin: gross, upkeepPerMin: upkeep, netRatePerMin: rate } = summarizeAutomationOperations(this._ctx.state);
     const rateEl = this._els && this._els.rate;
-    if (rateEl) setRollingCounter(rateEl, `${Math.round(rate)} cr per minute`);
-    // A4: Arc Gauge — bone fill to the drawn rate, ghost arc for the headroom beyond it.
-    const pct = cap > 0 ? Math.max(0, Math.min(100, (Math.max(0, rate) / cap) * 100)) : 0;
-    const headPct = cap > 0 ? Math.max(0, Math.min(100 - pct, ((cap - Math.max(0, rate)) / cap) * 100)) : 0;
+    if (rateEl) {
+      setRollingCounter(rateEl, `${formatCredits(Math.round(rate), null, BARE)} cr a minute`);
+      rateEl.dataset.tone = Math.round(rate) < 0 ? 'bad' : '';
+    }
+    // The dial is the fleet's own income: gold is the share you keep, red the share upkeep takes.
+    const kept = gross > 0 ? Math.max(0, Math.min(1, rate / gross)) * 100 : 0;
+    const spent = upkeep > 0.5 ? 100 - kept : 0;
     const fill = this._els && this._els.gaugefill;
     if (fill) {
       fill.style.strokeDasharray = '100';
-      fill.style.strokeDashoffset = String(100 - pct);
+      fill.style.strokeDashoffset = String(100 - kept);
     }
     const ghost = this._els && this._els.gaugeghost;
     if (ghost) {
-      ghost.style.strokeDasharray = `${headPct.toFixed(1)} 100`;
-      ghost.style.strokeDashoffset = String(-pct);
+      ghost.style.strokeDasharray = `${spent.toFixed(1)} 100`;
+      ghost.style.strokeDashoffset = String(-kept);
     }
     const bead = this._els && this._els.gaugebead;
     if (bead) {
-      const theta = (180 - pct * 1.8) * Math.PI / 180;
+      const theta = (180 - kept * 1.8) * Math.PI / 180;
       bead.setAttribute('cx', (32 + 26 * Math.cos(theta)).toFixed(1));
       bead.setAttribute('cy', (34 - 26 * Math.sin(theta)).toFixed(1));
     }
-    // OVH-12: no payout ceiling remains; the second line carries the physical cost instead.
     const captxt = this._els && this._els.captxt;
-    if (captxt) {
-      const a = this._auto();
-      const upkeep = estimateUpkeepPerMin(a);
-      captxt.textContent = upkeep > 0.5 ? `upkeep ${compactCr(upkeep)} cr per minute` : 'no upkeep due';
-      delete captxt.dataset.state;
-    }
-    this._syncFlow(cap);
+    if (captxt) captxt.textContent = upkeep > 0.5 ? `upkeep takes ${compactCr(upkeep)}` : 'no upkeep due';
+    this._syncFlow();
   },
 
-  // A7: income strip — one node per asset class: what it earns before upkeep over how many are out,
-  // with ice pulses sized by that rate running into the total. Built once, updated by value.
-  _syncFlow(cap) {
+  // What each kind of machine earns before upkeep, and how many of it are out. Built once, updated
+  // by value. Wingmen guard the others and earn nothing, so they have no place in it.
+  _syncFlow() {
     const el = this._els && this._els.flow;
     if (!el) return;
     if (!el.dataset.built) {
       el.dataset.built = '1';
       el.setAttribute('role', 'img');
-      el.innerHTML = `<span class="au-flow__cap">Income by type</span>`
-        + ['drones', 'traders', 'outposts', 'fleet'].map((kind) => `
-        <div class="au-node" data-node="${kind}">
-          <span class="au-node__ring"></span>
-          <span class="au-node__t"><b data-n></b><i data-n-sub></i></span>
-          <span class="au-node__beam"><i data-p></i><b data-park></b></span>
-        </div>`).join('') + `
-        <div class="au-node au-node--purse" data-node="purse">
-          <span class="au-node__ring"></span>
-          <span class="au-node__t"><b data-n-total></b><i>gross cr per minute</i></span>
-        </div>`;
+      el.innerHTML = [...EARNING_KINDS, 'purse'].map((kind) => `
+        <div class="au-node" data-node="${kind}"><span class="au-node__t"><b data-n></b><i data-n-sub></i></span></div>`).join('');
     }
     const a = automationReadProjection(this._ctx.state);
-    const classRate = grossRatesByType(a);
-    const counts = {
-      drones: (a.drones || []).length, traders: (a.traders || []).length,
-      outposts: (a.outposts || []).length, fleet: (a.fleet || []).length,
-    };
-    const words = {
-      drones: counted(counts.drones, 'drone'), traders: counted(counts.traders, 'trader'),
-      outposts: counted(counts.outposts, 'outpost'), fleet: counted(counts.fleet, 'escort'),
-    };
-    for (const kind of ['drones', 'traders', 'outposts', 'fleet']) {
-      const node = el.querySelector(`[data-node="${kind}"]`);
-      if (!node) continue;
-      const n = node.querySelector('[data-n]');
-      // escorts guard the others; they have no rate to print
-      if (n) n.textContent = classRate[kind] == null ? '—' : compactCr(classRate[kind]);
-      const sub = node.querySelector('[data-n-sub]');
-      if (sub) sub.textContent = words[kind];
-      const share = cap > 0 ? Math.max(0, Math.min(1, (classRate[kind] || 0) / cap)) : 0;
-      const live = counts[kind] > 0 && classRate[kind] > 0;
-      node.dataset.live = live ? '1' : '0';
-      node.classList.toggle('is-live', live);
-      const beadPx = `${(3 + share * 4).toFixed(1)}px`;
-      const pulse = node.querySelector('[data-p]');
-      if (pulse) {
-        pulse.style.width = beadPx;
-        pulse.style.height = beadPx;
-        pulse.style.animationDuration = `${(2.8 - share * 1.6).toFixed(2)}s`;
-      }
-      // The parked bead carries the same size law; dormant nodes clear it so the hollow
-      // ghost bead from the stylesheet shows instead.
-      const park = node.querySelector('[data-park]');
-      if (park) {
-        park.style.width = live ? beadPx : '';
-        park.style.height = live ? beadPx : '';
-      }
-    }
+    const rates = grossRatesByType(a);
     const gross = grossRatePerMinFromAutomation(a);
-    const total = el.querySelector('[data-n-total]');
-    if (total) total.textContent = compactCr(gross);
-    const spoken = (kind) => `${Math.round(classRate[kind])} from ${words[kind]}`;
-    el.setAttribute('aria-label', `Income by type, credits per minute before upkeep: ${spoken('drones')}, `
-      + `${spoken('traders')}, ${spoken('outposts')}, ${Math.round(gross)} in all. ${words.fleet}.`);
+    const words = {
+      drones: counted((a.drones || []).length, 'drone'), traders: counted((a.traders || []).length, 'trader'),
+      outposts: counted((a.outposts || []).length, 'outpost'), purse: 'before upkeep',
+    };
+    for (const kind of [...EARNING_KINDS, 'purse']) {
+      const node = el.querySelector(`[data-node="${kind}"]`);
+      const rate = kind === 'purse' ? gross : rates[kind];
+      node.dataset.live = rate ? '1' : '0';
+      node.querySelector('[data-n]').textContent = compactCr(rate);
+      node.querySelector('[data-n-sub]').textContent = words[kind];
+    }
+    el.setAttribute('aria-label', `Credits a minute before upkeep: ${EARNING_KINDS
+      .map((kind) => `${Math.round(rates[kind])} from ${words[kind]}`).join(', ')}, ${Math.round(gross)} in all.`);
   },
 
   _syncTabs() {
@@ -1381,6 +622,10 @@ export const automationScreen = {
       b.classList.toggle('active', b.dataset.tab === this._tab);
       // The .active class is the only pressed-state channel otherwise; expose it to assistive tech.
       b.setAttribute('aria-pressed', String(b.dataset.tab === this._tab));
+      const list = this._auto()[b.dataset.tab] || [];
+      const n = b.querySelector('[data-tab-n]');
+      if (n) n.textContent = list.length ? String(list.length) : '';
+      if (list.some(hasStopped)) b.dataset.trouble = '1'; else delete b.dataset.trouble;
     }
   },
 
@@ -1521,64 +766,33 @@ export const automationScreen = {
     return h;
   },
 
+  // The Operations Board's one line: what most wants the player, and the key that does it.
   _renderOperationsBoard(frag) {
-    const readout = industryReadoutFromState(this._ctx && this._ctx.state);
-    // The shared readout projects daily income from a facility's potential
-    // output value. Custody and its last accepted receipt are the useful overview.
-    const facilities = (this._auto().outposts || []).filter(Boolean);
-    let facilityIndex = 0;
-    readout.lines = readout.lines.map(line => {
-      if (line.kind !== 'Outpost') return line;
-      const outpost = facilities[facilityIndex++];
-      const def = OUTPOSTS.find(row => row.id === outpost.defId) || outpost;
-      const operation = describeOutpostOperation(outpost, def);
-      const paid = outpost.lastSale ? `last payment ${formatCredits(outpost.lastSale.credited)}`
-        : 'no payment received';
-      // an unnamed outpost speaks its kind's display name, the one its card wears ("Fuel Synth", not "Fuelsynth")
-      const kindName = OUTPOST_KIND_LABELS[outpost.defId];
-      const name = kindName && line.name === assetName({ defId: outpost.defId }, line.name) ? kindName : line.name;
-      return { ...line, name, text: `${name} — ${operation.statusLabel}; ${counted(operation.storage.stored, 'unit')} stored; ${paid}.` };
-    });
-    if (readout.lines.length) readout.sentence = readout.lines.map(line => line.text).join(' ');
-    frag.appendChild(renderIndustryStrip(readout, { cycle: this._cycleNote || '' }));
-    const summary = summarizeAutomationOperations(this._ctx.state);
     const next = automationNextAction(this._ctx.state);
     const action = next.action || 'switchTab';
     const actionTarget = next.targetRef != null ? next.targetRef : next.tab;
     const actionTitle = next.actionTitle || next.cta;
     const kindAttr = next.kind ? ` data-kind="${escapeHtml(next.kind)}"` : '';
-    // A6: the route Beam names where the commit lands — the visible consequence.
-    const berth = action === 'openShipworksRoute' ? 'Helios Shipworks berth'
-      : action === 'openSeedCharterRoute' || action === 'commissionSeedCharter' ? 'Belt Outpost dispatch'
-      : action === 'hireTrader' ? 'Trader berth'
-      : action === 'buildOutpost' ? 'Outpost charter'
-      : action === 'assignFleet' ? 'Fleet muster'
-      : action === 'refuel' || action === 'resumeTrader' ? 'Field rendezvous'
-      : `${next.tab[0].toUpperCase() + next.tab.slice(1)} bay`;
-    const wrap = document.createElement('div');
-    wrap.className = 'au-command';
-    wrap.innerHTML = `
-      <div class="au-next">
-        <div class="au-kicker">Operations Board</div>
+    // A key that opens the tab already open would do nothing, so it is not offered.
+    const button = action === 'switchTab' && next.tab === this._tab ? ''
+      : `<button class="au-cta" data-focus-key="operations-next:${escapeHtml(action)}:${escapeHtml(actionTarget)}" data-act="${escapeHtml(action)}" data-ref="${escapeHtml(actionTarget)}"${kindAttr} data-why="${escapeHtml(actionTitle)}" aria-label="${escapeHtml(actionTitle)}">${escapeHtml(next.cta)}</button>`;
+    const bar = document.createElement('div');
+    bar.className = 'au-next';
+    bar.dataset.tone = next.tone;
+    bar.setAttribute('aria-label', 'Operations Board');
+    bar.innerHTML = `
+      <div class="au-next__words">
         <div class="au-next-title">${escapeHtml(next.title)}</div>
         <div class="au-next-body">${escapeHtml(next.body)}</div>
-        <div class="au-next-row">
-          <span class="au-next-meta">${escapeHtml(next.meta)}</span>
-          <button class="au-cta" data-focus-key="operations-next:${escapeHtml(action)}:${escapeHtml(actionTarget)}" data-act="${escapeHtml(action)}" data-ref="${escapeHtml(actionTarget)}"${kindAttr} data-why="${escapeHtml(actionTitle)}" aria-label="${escapeHtml(actionTitle)}">${escapeHtml(next.cta)}</button>
-        </div>
-        <div class="au-route is-plotted" role="img" aria-label="Route plotted: you to ${escapeHtml(berth)}">
-          <span class="au-route__from">You</span>
-          <span class="au-route__beam" aria-hidden="true"><i></i></span>
-          <span class="au-route__to">${escapeHtml(berth)}</span>
-        </div>
       </div>
-      <div class="au-summary" aria-label="Automation summary">
-        ${metricHtml('Assets', String(summary.activeAssets), [`${summary.drones} drones /`, `${summary.traders} traders /`, `${summary.outposts} outposts`])}
-        ${metricHtml('Est. net value', `${compactCr(summary.netRatePerMin)} cr per minute`, [`output ${compactCr(summary.grossRatePerMin)} -`, `upkeep ${compactCr(summary.upkeepPerMin)}`, 'settled in full'])}
-        ${metricHtml('Gross output', `${compactCr(summary.grossRatePerMin)} cr per minute`, ['Physical limits apply'])}
-        ${metricHtml('Lifetime paid', `${compactCr(summary.totalPassiveEarnedLifetime)} cr`, summary.distressedAssets ? `${summary.distressedAssets} distressed` : 'All settled')}
-      </div>`;
-    frag.appendChild(wrap);
+      ${button}`;
+    frag.appendChild(bar);
+    const cycle = document.createElement('p');
+    cycle.className = 'au-note';
+    cycle.dataset.industryCycle = '1';
+    cycle.textContent = this._cycleNote || '';
+    cycle.hidden = !this._cycleNote;
+    frag.appendChild(cycle);
   },
 
   _renderDrones(frag) {
@@ -1587,7 +801,7 @@ export const automationScreen = {
     const tier = this._playerTier();
     const droneBay = droneBayCapacityForState(this._ctx.state);
 
-    frag.appendChild(this._section(`Deployed Drones (${owned.length}/${droneBay.capacity})`));
+    frag.appendChild(this._section(`Deployed Drones (${droneBay.capacity ? `${owned.length}/${droneBay.capacity}` : owned.length})`));
     if (!owned.length) {
       frag.appendChild(emptyEl('No drones deployed. Buy a Mk1 near an asteroid field. If it runs dry it waits for fuel — the machine stays.'));
     } else {
@@ -1617,7 +831,7 @@ export const automationScreen = {
             </div>
             <div class="au-note">Operating cost ${escapeHtml(String(readout.operatingCostPerMin))} cr per minute · estimated net ${compactCr(readout.netThroughputPerMin)} per minute. ${escapeHtml(readout.reason)}</div>
             ${readout.cycleText ? `<div class="au-note">${escapeHtml(readout.cycleText)}</div>` : ''}`
-          : `<div class="au-note">${escapeHtml(programMeta)}</div>`;
+          : curTpl || custom ? `<div class="au-note">${escapeHtml(programMeta)}</div>` : '';
         const stranded = d.status === 'stranded';
         const refuelBtn = stranded
           ? `<button class="au-refuel" data-act="refuel" data-ref="${automationRecordRefAttr(d.id, def.id)}" data-kind="drone">Refuel</button>`
@@ -1632,7 +846,7 @@ export const automationScreen = {
               <span>mine ${def.mineRate}/s</span>
               <span>${escapeHtml(earnings.text)}</span>
               <span>buffer ${Math.round(buf)}/${bufCap} ${miniBar(buf / bufCap)}</span>
-              <span>fuel ${miniBar(fuelPct)}</span>
+              <span>fuel ${miniBar(fuelPct, true)}</span>
               <span>upkeep ${def.upkeepPerMin} per minute</span>
             </div>
             <div class="au-program-row">
@@ -1653,7 +867,7 @@ export const automationScreen = {
       }
     }
 
-    frag.appendChild(this._section('Drone Bay — Purchase'));
+    frag.appendChild(this._section('Buy a Drone'));
     for (const def of DRONES) {
       const locked = def.tier > tier;
       const purchase = describeAutomationPurchase('drone', def, this._ctx.state);
@@ -1696,7 +910,7 @@ export const automationScreen = {
     frag.appendChild(this._section(`Active Traders (${owned.length})`));
     if (!owned.length) {
       frag.appendChild(emptyEl(hireUnlocked
-        ? 'No NPC traders hired. Hire one to turn known price spreads into capped passive income.'
+        ? 'No NPC traders hired. Hire one to buy low and sell high for you.'
         : 'No NPC traders hired. Research Autonomous Fleets, then hire haulers for managed trade routes.'));
     } else {
       for (const t of owned) {
@@ -1734,7 +948,7 @@ export const automationScreen = {
       }
     }
 
-    frag.appendChild(this._section('Hire Trader'));
+    frag.appendChild(this._section('Hire a Trader'));
     if (!hireUnlocked) {
       frag.appendChild(lockedEl('NPC trader hiring requires Autonomous Fleets in the logistics tech branch.'));
     }
@@ -1799,7 +1013,7 @@ export const automationScreen = {
         ? 'No outposts established. Build one in a sector you can defend to anchor long-term income.'
         : 'No outposts established. Research Outpost Charter after Autonomous Fleets to start sector ownership.'));
     } else {
-      for (const o of owned) {
+      for (const o of [...owned].sort((x, y) => Number(hasStopped(y)) - Number(hasStopped(x)))) {
         const def = OUTPOSTS.find((x) => x.id === o.defId) || o;
         const operation = describeOutpostOperation(o, def);
         const level = outpostLevel(o), near = outpostTransferAccess(st, o);
@@ -1809,9 +1023,9 @@ export const automationScreen = {
         const ref = automationRecordRefAttr(o.id, def.id);
         const buyer = STATION_NAMES.get(o.saleStationId) || 'No buyer assigned';
         const saleText = o.lastSale
-          ? `Last receipt +${formatCredits(o.lastSale.credited)} · realized ${formatCredits(o.totalSaleCredits || 0)}`
-          : 'No receipts yet. Stored output is not income.';
-        const accessHint = near ? 'In range — transfers ready.' : 'Fly within 450 m to transfer.';
+          ? `Last paid ${formatCredits(o.lastSale.credited)} · ${formatCredits(o.totalSaleCredits || 0)} so far`
+          : o.totalSaleCredits > 0 ? `${formatCredits(o.totalSaleCredits)} so far` : 'Nothing sold yet';
+        const accessHint = near || passive ? '' : 'Fly within 450 m to load or unload.';
         const inputGoods = outpostInputIds(o, def);
         const inputUsed = outpostInputUsed(o);
         const inputCap = outpostInputCapacity(o, def);
@@ -1838,46 +1052,39 @@ export const automationScreen = {
         const retireWhy = o.storage >= 1 || inputUsed >= 1 ? 'Collect and recover first' : '';
         const inputHtml = operation.inputs.length
           ? operation.inputs.map((input) => `
-              <strong>${entitySpanHtml('commodity:' + input.goodId, escapeHtml(input.label))}</strong>
-              <span class="au-flow-v">${escapeHtml(rateText(input.actualPerMin, 'units per minute'))}${input.short ? ' · short' : ''} · ${escapeHtml(displayFlowNumber(input.stored))} stored</span>`).join('')
-          : `<strong>No feedstock</strong><span class="au-flow-v">self-contained facility</span>`;
+              <span class="au-flow-v">${entitySpanHtml('commodity:' + input.goodId, escapeHtml(input.label))} ${escapeHtml(rateText(input.actualPerMin, 'a minute'))}${input.short ? ' · short' : ''} · ${escapeHtml(displayFlowNumber(input.stored))} stored</span>`).join('')
+          : '<span class="au-flow-v">Nothing, it runs by itself</span>';
         const outputRate = comparisonRateText(operation.output.actualPerMin, operation.output.targetPerMin, operation.output.unit);
-        const storageText = `${displayFlowNumber(operation.storage.stored)}/${displayFlowNumber(operation.storage.capacity)} ${pluralWord(operation.storage.capacity, 'unit', 'units')} stored`;
+        const storageText = `${displayFlowNumber(operation.storage.stored)}/${displayFlowNumber(operation.storage.capacity)} ${operation.output.goodId === 'credits' ? 'cr' : pluralWord(operation.storage.capacity, 'unit', 'units')} stored`;
         const card = document.createElement('div');
         card.className = 'au-card au-outpost';
         card.innerHTML = `
           <div class="grow">
-            <div class="au-outpost-head">
-              <div class="nm">${outpostDisplayName(def.id)} <span class="au-pill">Level ${level}</span> <span class="au-pill">${o.sectorId ? entitySpanHtml('sector:' + o.sectorId, escapeHtml(prettyId(o.sectorId))) : 'unsited'}</span></div>
-            </div>
+            <div class="nm">${outpostDisplayName(def.id)} <span class="au-pill au-operation-status ${escapeHtml(operation.tone)}">${escapeHtml(operation.statusLabel)}</span> <span class="au-pill">${o.sectorId ? entitySpanHtml('sector:' + o.sectorId, escapeHtml(prettyId(o.sectorId))) : 'unsited'} · level ${level}</span></div>
+            ${operation.tone === 'ok' ? '' : `<div class="au-operation-reason">${escapeHtml(operation.detail)}</div>`}
             <div class="au-outpost-flow" data-state="${escapeHtml(operation.state)}" role="img" aria-label="${escapeHtml(operation.accessibleSummary)}">
               <div class="au-flow-node">
-                <span class="au-flow-k">Input draw</span>
+                <span class="au-flow-k">Takes in</span>
                 ${inputHtml}
               </div>
-              <span class="au-flow-link" aria-hidden="true"></span>
-              <div class="au-flow-core">
-                <span class="au-flow-k">Line state</span>
-                <strong class="au-operation-status ${escapeHtml(operation.tone)}">${escapeHtml(operation.statusLabel)}</strong>
-                <span class="au-flow-v">${escapeHtml(operation.feeders.label)} · ${escapeHtml(operation.feeders.availability)}</span>
-              </div>
-              <span class="au-flow-link" aria-hidden="true"></span>
               <div class="au-flow-node">
-                <span class="au-flow-k">Output</span>
-                <strong>${operation.output.goodId && operation.output.goodId !== 'credits' ? entitySpanHtml('commodity:' + operation.output.goodId, escapeHtml(operation.output.label)) : escapeHtml(operation.output.label)}</strong>
-                <span class="au-flow-v">${escapeHtml(outputRate)}</span>
+                <span class="au-flow-k">Makes</span>
+                <span class="au-flow-v">${operation.output.goodId && operation.output.goodId !== 'credits' ? entitySpanHtml('commodity:' + operation.output.goodId, escapeHtml(operation.output.label)) : escapeHtml(operation.output.label)} ${escapeHtml(outputRate)}</span>
                 <span class="au-flow-v">${escapeHtml(storageText)} ${storageBar(operation.storage.fill)}</span>
               </div>
+              <div class="au-flow-node">
+                <span class="au-flow-k">Sales</span>
+                <span class="au-flow-v">${escapeHtml(saleText)}</span>
+                ${hasStopped(o) ? '' : `<span class="au-flow-v">${escapeHtml(outpostSaleExplanation(o))}</span>`}
+              </div>
             </div>
-            <div class="au-operation-reason">${escapeHtml(operation.detail)}</div>
-            <div class="au-note">${escapeHtml(outpostSaleExplanation(o))}</div>
-            <div class="au-note">${escapeHtml(saleText)}</div>
             <div class="au-outpost-actions">
+              ${o.status === 'distressed' ? `<button class="au-refuel" data-act="resumeOutpost" data-ref="${ref}" data-kind="outpost">${arrears ? `Pay ${formatCredits(arrears)} and restart` : 'Restart'}</button>` : ''}
               ${!passive ? `<button class="au-order" data-act="supplyOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(supplyWhy || 'Move recipe inputs from your hold')}" aria-label="Supply — ${escapeHtml(supplyWhy || 'move recipe inputs from your hold')}"${supplyWhy ? ' disabled' : ''}>Supply</button>
               <button class="au-order" data-act="collectOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(collectWhy || 'Take stored output into your hold')}" aria-label="Collect — ${escapeHtml(collectWhy || 'take stored output into your hold')}"${collectWhy ? ' disabled' : ''}>Collect</button>` : ''}
               <button class="au-order" data-act="sellOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(settleWhy || 'Sell stored output at the buyer')}" aria-label="Settle — ${escapeHtml(settleWhy || 'sell stored output at the buyer')}"${settleWhy ? ' disabled' : ''}>Settle</button>
             </div>
-            <div class="au-note">${escapeHtml(accessHint)}</div>
+            ${accessHint ? `<div class="au-note">${escapeHtml(accessHint)}</div>` : ''}
             <details class="au-outpost-more" data-outpost-more="${ref}">
               <summary>More</summary>
               <div class="au-outpost-actions">
@@ -1885,7 +1092,6 @@ export const automationScreen = {
                 ${!passive ? `<button class="au-order" data-act="routeOutpost" data-ref="${ref}" data-kind="outpost" data-why="Next local buyer" aria-label="Change buyer — next local buyer">Change buyer</button>
                 <button class="au-order" data-act="recoverOutpostInputs" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(recoverWhy || 'Take stored inputs back into your hold')}" aria-label="Recover — ${escapeHtml(recoverWhy || 'take stored inputs back into your hold')}"${recoverWhy ? ' disabled' : ''}>Recover</button>` : ''}
                 ${upgradeCost != null ? `<button class="au-buy" data-act="upgradeOutpost" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(upgradeWhy || 'Bigger storage; upkeep up 50%')}" aria-label="Expand — ${escapeHtml(upgradeWhy || 'bigger storage; upkeep up 50%')}"${upgradeWhy ? ' disabled' : ''}>Expand · ${formatCredits(upgradeCost)}</button>` : ''}
-                ${o.status === 'distressed' ? `<button class="au-buy" data-act="resumeOutpost" data-ref="${ref}" data-kind="outpost">Resume · ${formatCredits(arrears)}</button>` : ''}
                 <button class="au-order" data-act="locateOutpost" data-ref="${ref}" data-kind="outpost">Locate</button>
                 <button class="au-recall" data-act="decommission" data-ref="${ref}" data-kind="outpost" data-why="${escapeHtml(retireWhy || 'Remove the facility')}" aria-label="Decommission — ${escapeHtml(retireWhy || 'remove the facility')}"${retireWhy ? ' disabled' : ''}>Decommission</button>
               </div>
@@ -1904,7 +1110,7 @@ export const automationScreen = {
       }
     }
 
-    frag.appendChild(this._section('Construct Outpost'));
+    frag.appendChild(this._section('Build an Outpost'));
     if (!buildUnlocked) {
       frag.appendChild(lockedEl('Outpost construction requires Outpost Charter in the logistics tech branch.'));
     }
@@ -1955,7 +1161,7 @@ export const automationScreen = {
             <div class="meta">
               <span>order ${escapeHtml(order)}</span>
               <span>deploy ${deploymentPill(deployment)}</span>
-              ${fs.hullPct != null ? `<span>hull ${Math.round(fs.hullPct * 100)}% ${miniBar(fs.hullPct)}</span>` : ''}
+              ${fs.hullPct != null ? `<span>hull ${Math.round(fs.hullPct * 100)}% ${miniBar(fs.hullPct, true)}</span>` : ''}
             </div>
             <div class="au-note">${escapeHtml(deployment.detail)} ${fs.order === 'mine' ? (links.length === 1 && !hasMiningBeam ? 'No mining beam fitted; return to hangar to refit.' : 'Mines nearby rock; scoop the ore it drops.') : 'Escort guards you; Regroup returns to formation.'} ${links.length === 1 ? (links[0].vesselId ? 'Registry vessel on fleet duty. Bring it to a receiving berth and stop before returning it to the hangar.' : 'Owned hull assigned to wing with its fitted equipment. Return it before flying, selling or refitting it; its stored cargo remains aboard.') : 'Legacy wingman: owned hull link unavailable; retained in fleet.'}</div>
           </div>
@@ -2177,6 +1383,10 @@ export const automationScreen = {
       }
       return;
     }
+    if (act === 'openResearch') {
+      this._ctx.bus.emit('ui:pushScreen', { id: 'techTree' });
+      return;
+    }
     if (act === 'openSeedCharterRoute') {
       openGalaxyMap(this._ctx, { focus: MAP_FOCUS.GALAXY, sectorId: SEED_CHARTER_SECTOR,
         stationId: SEED_CHARTER_STATION, label: 'Belt Outpost · crewed charter', source: 'automation:seed-charter' });
@@ -2358,7 +1568,6 @@ export function automationNextAction(state) {
   const player = (state && state.player) || {};
   const credits = player.credits || 0;
   const researched = player.researchedNodes || [];
-  const summary = summarizeAutomationOperations(state);
   const hasTraderTech = researched.includes('tech_autonomous_fleets');
   const hasOutpostTech = researched.includes('tech_outpost_charter');
   const droneMk1 = DRONES[0] || {};
@@ -2366,16 +1575,12 @@ export function automationNextAction(state) {
   const activeShipIndex = player.activeShipIndex || 0;
   const spareShipIndex = ownedShips.findIndex((ship, index) => ship && (!ship.vesselId || trackedVesselAtBerth(state, ship)) && index !== activeShipIndex && !fleetAssignmentForShip(ship, a.fleet));
   const spareShips = spareShipIndex >= 0;
-  if (summary.distressedAssets > 0) {
-    return nextAction('drones', 'Stabilize distressed assets',
-      'Your automation is unpaid or under attack. Bank drone buffers, cut upkeep, or fly rescue before repossession.',
-      `${summary.distressedAssets} distressed`, 'Review Assets');
-  }
+  const trouble = troubleAction(a, credits);
+  if (trouble) return trouble;
   const stranded = (a.drones || []).find((d) => d && d.status === 'stranded');
   if (stranded) {
     return nextAction('drones', 'Refuel the waiting drone',
       'It ran out of fuel and stopped. The machine is still there. Refuel to start it again.',
-      'waiting on fuel',
       'Refuel',
       {
         action: 'refuel',
@@ -2389,14 +1594,14 @@ export function automationNextAction(state) {
     const terms = `One fully crewed Hauler: ${formatCredits(charter.costCr)} once, ${charter.upkeepPerMin} cr per minute upkeep; ${charter.cycleTime}s per run. No fleet research needed or unlocked. The crew trades on live prices; a run can pay nothing, and the ship can be lost. Reroute or dismiss it from Traders.`;
     const action = !charter.atDesk ? 'openSeedCharterRoute' : charter.affordable ? 'commissionSeedCharter' : 'switchTab';
     return nextAction('traders', 'A crew for your first run',
-      (!charter.atDesk ? 'Belt Outpost has one first-run charter after Book 5. ' : 'Dispatch leaves the receipt face down. “Pay the crew. Read the clearing line when it comes back.” ') + terms,
-      charter.affordable ? 'One charter · no guaranteed return' : `${formatCredits(Math.ceil(charter.costCr - credits))} still needed`,
+      (!charter.atDesk ? 'Belt Outpost has one first-run charter after Book 5. ' : 'Dispatch leaves the receipt face down. “Pay the crew. Read the clearing line when it comes back.” ') + terms
+        + (charter.affordable ? '' : ` ${formatCredits(Math.ceil(charter.costCr - credits))} still needed.`),
       !charter.atDesk ? 'Plot Belt Outpost' : charter.affordable ? `Commission · ${formatCredits(charter.costCr)}` : 'Review Traders',
       { action, targetRef: 'traders', kind: 'trader', actionTitle: terms });
   }
   const charterRecord = seedCharterRecord(state);
   if (charterRecord && state.story?.beatIndex === 7 && !state.story.flags?.deep_reach_operation_complete) {
-    return nextAction('traders', charterRecord.title, charterRecord.body, 'Saved charter receipt', 'View Traders');
+    return nextAction('traders', charterRecord.title, charterRecord.body, 'View Traders');
   }
   if (!(a.drones || []).length) {
     const purchase = describeAutomationPurchase('drone', droneMk1, state);
@@ -2428,7 +1633,6 @@ export function automationNextAction(state) {
         : { actionTitle: purchase.title };
     return nextAction('drones', 'Deploy a mining drone',
       starterBody,
-      `${formatCredits(droneMk1.cost || 0)} starter`,
       cta,
       options);
   }
@@ -2438,7 +1642,6 @@ export function automationNextAction(state) {
     if (hasTraderTech) {
       return nextAction('traders', 'Hire a route trader',
         'Turn market spreads into managed income. Reroute when heat climbs so the lane keeps paying.',
-        'Autonomous Fleets ready',
         purchase.state === 'available' ? 'Hire Hauler' : 'Open Traders',
         purchase.state === 'available' ? {
           action: 'hireTrader',
@@ -2448,8 +1651,8 @@ export function automationNextAction(state) {
         } : { actionTitle: purchase.title });
     }
     return nextAction('traders', 'Research Autonomous Fleets',
-      'Traders haul and sell on routes of their own. Research Autonomous Fleets to hire one.',
-      'Tech locked', 'View Traders');
+      'Then you can hire a trader to haul and sell on a route of its own.',
+      'Open Research', { action: 'openResearch' });
   }
   if (!(a.outposts || []).length) {
     if (hasOutpostTech) {
@@ -2457,7 +1660,6 @@ export function automationNextAction(state) {
       const purchase = describeAutomationPurchase('outpost', outpost, state);
       return nextAction('outposts', 'Found a sector outpost',
         'Outposts convert money into territory. Build one where your fleet can absorb raids and upkeep.',
-        'Charter ready',
         purchase.state === 'available' ? 'Build Outpost' : 'Open Outposts',
         purchase.state === 'available' ? {
           action: 'buildOutpost',
@@ -2467,13 +1669,13 @@ export function automationNextAction(state) {
         } : { actionTitle: purchase.title });
     }
     return nextAction('outposts', 'Work toward Outpost Charter',
-      'Outposts pay off once traders carry your route income and you can cover the upkeep. Research the Outpost Charter to unlock them.',
-      'Tech locked', 'View Outposts');
+      'Research it to found an outpost that makes goods for you. It pays once you can cover the upkeep.',
+      'Open Research', { action: 'openResearch' });
   }
   if (!(a.fleet || []).length && spareShips) {
     return nextAction('fleet', 'Assign a spare hull',
       'Crew a spare ship as a wingman to guard your automation.',
-      `${ownedShips.length - 1} spare hulls`, 'Assign Wingman', {
+      'Assign Wingman', {
         action: 'assignFleet',
         targetRef: spareShipIndex,
         kind: 'ownedShip',
@@ -2481,17 +1683,50 @@ export function automationNextAction(state) {
       });
   }
   return nextAction('fleet', 'Keep routes defended',
-    'Your automation stack is online. Keep the cap healthy, rotate hot trader routes, and add escorts before dangerous expansion.',
-    `${compactCr(summary.netRatePerMin)} cr per minute net`, 'Review Fleet');
+    'Everything you own is working. A wingman lowers the odds of losing a drone or a trader.', 'Review Fleet');
 }
 
-function nextAction(tab, title, body, meta, cta, options = {}) {
+/** A machine that has stopped comes before any advice to grow: its name, why, and the act that fixes it. */
+function troubleAction(a, credits) {
+  const arrears = Math.floor((a.accumulators && a.accumulators.upkeepDebt) || 0);
+  const all = [['outposts', a.outposts], ['traders', a.traders], ['drones', a.drones]]
+    .flatMap(([tab, list]) => (list || []).filter(hasStopped).map((asset) => ({ tab, asset })));
+  const unpaid = all.find(({ asset }) => asset.status === 'distressed');
+  const { tab, asset } = unpaid || all[0] || {};
+  if (!asset) return null;
+  const name = prettyAssetName(asset);
+  const others = all.length > 1 ? ` ${all.length - 1} more ${all.length === 2 ? 'has' : 'have'} stopped too.` : '';
+  const tone = { tone: 'bad' };
+  if (asset.status === 'raided') {
+    return nextAction(tab, `${name} was raided`, `It starts again by itself once the damage is patched.${others}`, 'Show on the chart',
+      { ...tone, action: 'locateOutpost', targetRef: asset.id, kind: 'outpost' });
+  }
+  const title = `${name} has stopped: upkeep unpaid`;
+  if (tab === 'drones') {
+    return nextAction(tab, title, `It starts again once your credits cover its upkeep.${others}`, 'Show Drones', tone);
+  }
+  if (credits < arrears) {
+    return nextAction(tab, title, `It owes ${formatCredits(arrears)}. You need ${formatCredits(Math.ceil(arrears - credits))} more.${others}`,
+      tab === 'outposts' ? 'Show Outposts' : 'Show Traders', tone);
+  }
+  return nextAction(tab, title, `Pay what is owed and it starts again.${others}`, arrears ? `Pay ${formatCredits(arrears)}` : 'Restart it',
+    { ...tone, action: tab === 'outposts' ? 'resumeOutpost' : 'resumeTrader', targetRef: asset.id, kind: tab === 'outposts' ? 'outpost' : 'trader' });
+}
+
+/** The board opens where something has stopped, else where you were, else on the first kind you own. */
+function openingTab(a, current) {
+  const ids = TABS.map((tab) => tab.id);
+  return ids.find((id) => (a[id] || []).some(hasStopped))
+    || ((a[current] || []).length ? current : ids.find((id) => (a[id] || []).length)) || current;
+}
+
+function nextAction(tab, title, body, cta, options = {}) {
   return {
     tab,
     title,
     body,
-    meta,
     cta,
+    tone: options.tone || '',
     action: options.action || 'switchTab',
     targetRef: options.targetRef != null ? options.targetRef : tab,
     kind: options.kind || null,
@@ -2503,11 +1738,6 @@ function cheapestOutpost() {
   return OUTPOSTS
     .slice()
     .sort((a, b) => automationPurchaseCost('outpost', a) - automationPurchaseCost('outpost', b))[0] || {};
-}
-
-function passiveCapPerMin(state) {
-  const a = automationReadProjection(state);
-  return passiveCapPerMinForTier(a.balance || AUTO_BALANCE, playerTierFromState(state));
 }
 
 function playerTierFromState(state) {
@@ -2535,9 +1765,14 @@ function techName(id) {
   return (node && node.name) || String(id || 'required tech').replace(/^tech_/, '').replace(/_/g, ' ');
 }
 
+const EARNING_KINDS = Object.freeze(['drones', 'traders', 'outposts']);
+
+const hasStopped = (asset) => !!asset && ['distressed', 'raided', 'lowfuel'].includes(asset.status);
+
 /** What each earning class makes a minute before upkeep. */
 function grossRatesByType(a) {
-  const sum = (list, estimate) => (list || [])
+  // A machine that has stopped keeps its last rate on file; it earns nothing until it starts again.
+  const sum = (list, estimate) => (list || []).filter((asset) => !hasStopped(asset))
     .reduce((total, asset) => total + (asset.ratePerMin != null ? asset.ratePerMin : estimate(asset)), 0);
   return { drones: sum(a.drones, estDroneRate), traders: sum(a.traders, () => 0), outposts: sum(a.outposts, () => 0) };
 }
@@ -2569,11 +1804,7 @@ function defUpkeep(defs, inst) {
 
 function countDistressedAssets(a) {
   let n = 0;
-  for (const list of [a.drones || [], a.traders || [], a.outposts || [], a.fleet || []]) {
-    for (const asset of list) {
-      if (asset && (asset.status === 'distressed' || asset.status === 'raided' || asset.status === 'lowfuel')) n++;
-    }
-  }
+  for (const list of [a.drones, a.traders, a.outposts, a.fleet]) n += (list || []).filter(hasStopped).length;
   return n;
 }
 
@@ -2591,12 +1822,6 @@ function programLabel(id) {
 function programMetaText(id) {
   const opt = PROGRAM_OPTIONS.find((x) => x.value === id);
   return opt ? opt.meta : 'Custom program assigned.';
-}
-
-// A sub-line given as an array wraps only between its parts, so a count never strands its noun.
-function metricHtml(k, v, s) {
-  const sub = Array.isArray(s) ? s.map(part => `<span class="au-metric__part">${escapeHtml(part)}</span>`).join(' ') : escapeHtml(s);
-  return `<div class="au-metric"><div class="k">${escapeHtml(k)}</div><div class="v">${escapeHtml(v)}</div><div class="s">${sub}</div></div>`;
 }
 
 function recipeText(r) {
@@ -2633,10 +1858,10 @@ function deploymentPill(deployment) {
   return `<span class="au-pill${cls}">${escapeHtml(deployment.label)}</span>`;
 }
 
-function miniBar(frac) {
+function miniBar(frac, lowIsBad = false) {
   const pct = Math.max(0, Math.min(1, frac || 0)) * 100;
-  // Bone carries every level; red is the threat channel (about to strand), never amber.
-  const col = pct < 25 ? 'var(--danger)' : 'rgb(236 230 216 / .85)';
+  // Bone carries every level; red is for a tank or a hull running out, never for an empty hold.
+  const col = lowIsBad && pct < 25 ? 'var(--danger)' : 'rgb(236 230 216 / .85)';
   return `<span class="au-minibar"><i style="width:${pct.toFixed(0)}%;background:${col}"></i></span>`;
 }
 
@@ -2665,6 +1890,9 @@ function lockedEl(text) {
 function prettyId(id) {
   return escapeHtml(prettyLabel(id).replace(/\b\w/g, (char) => char.toUpperCase()));
 }
+
+const prettyAssetName = (asset) => OUTPOST_KIND_LABELS[asset.defId]
+  || prettyLabel(asset.defId).replace(/\b\w/g, (char) => char.toUpperCase());
 
 // Display-only outpost kind names: the underlying ids never change.
 const OUTPOST_KIND_LABELS = Object.freeze({

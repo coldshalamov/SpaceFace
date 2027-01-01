@@ -364,7 +364,6 @@ html.sf-high-contrast {
    rules each screen job burns down. No other stylesheet is moved into a layer yet: moving unlayered
    rules into a layer flips normal-declaration precedence. */
 
-
 /* -- dp-plate -- a printed field. -- */
 .dp-plate { background:var(--dp-field); border:0; border-radius:0; box-shadow:none; }
 /* -- dp-etch -- a printed legend. -- */
@@ -464,13 +463,11 @@ html.sf-high-contrast {
    html.sf-reduce-motion .dp-annunc,  html.sf-reduce-motion .dp-annunc .dp-annunc__lens,  html.sf-reduce-motion .dp-annunc--danger .dp-annunc__lens  { animation:none !important; }
   html.sf-reduce-motion .dp-annunc--danger .dp-annunc__lens { background:var(--dp-danger); box-shadow:0 0 7px var(--dp-danger-bloom); }
 
-
 html.sf-reduce-motion .dp-annunc,  html.sf-reduce-motion .dp-annunc .dp-annunc__lens, 
 html.sf-reduce-flash .dp-annunc .dp-annunc__lens,  html.sf-reduce-flash .dp-annunc--danger .dp-annunc__lens  {
   animation:none !important;
 }
 html.sf-reduce-flash .dp-annunc--danger .dp-annunc__lens { background:var(--dp-danger); }
-
 
 :root {
   /* The old surface names, kept because HUD and overlay sheets still read them, now paint a flat
@@ -501,7 +498,6 @@ html.sf-high-contrast :focus-visible { outline-color:#fff !important; }
 .dp-glass { padding:12px 14px; }
 .dp-plate-hw { box-sizing:border-box; background:var(--dp-field); }
 /* Data you read emits. */
-
 
 .dp-mfd :is(h2, h3, b, strong, .dp-read),  .dp-glass :is(h2, h3, b, strong, .dp-read)  { text-shadow:var(--dp-emit); }.dp-rule { height:1px; margin:10px 0; background:var(--dp-rule); }
 /* == dp-key -- a command. A ghost field with the cut; the primary IS the lamp. == */
@@ -576,7 +572,6 @@ button.dp-row, a.dp-row, .dp-row[tabindex] { cursor:pointer; width:100%; text-al
 @keyframes dp-type-in { from { transform:translateX(-6px); } to { transform:none; } }    html.sf-reduce-motion .dp-key,  html.sf-reduce-motion .dp-row { transition:none; }
 /* == High contrast (the game's own mode) and forced colours (the OS's). == */
 
-
 html.sf-high-contrast :is(.dp-mfd, .dp-glass, .dp-plate-hw, .dp-dialog)  { background:#000; outline:2px solid rgb(255 255 255 / .85); outline-offset:-2px; }
 html.sf-high-contrast .dp-key { --dpk-fill:#000; outline:2px solid #fff; outline-offset:-2px; color:#fff; }
 html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
@@ -585,7 +580,6 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   .dp-mfd,  .dp-glass,  .dp-plate-hw,  .dp-dialog,  .dp-tip  { border:1px solid CanvasText; background:Canvas; box-shadow:none; forced-color-adjust:none; color:CanvasText; clip-path:none; }
   
   .dp-key,  .dp-kbd { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; text-shadow:none; box-shadow:none; }    .dp-row[aria-selected="true"],  .dp-row.is-selected { background:Highlight; color:HighlightText; }    .dp-rule { background:CanvasText; }}
-
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════════
    1. dp-frame — the screen shell.
@@ -1006,7 +1000,6 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
 #screens ::-webkit-scrollbar-thumb:hover { background:var(--dp-metal-4); border:2px solid transparent; background-clip:content-box; }
 #screens ::-webkit-scrollbar-corner { background:transparent; }
 
-
 /* ══════════════════════════════════════════════════════════════════════════════════════════════
    1. dp-veil — occlusion without a box.
 
@@ -1083,7 +1076,6 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
    bracket, so it can never silently strip an indicator from something the system has not reached. */
 .dp-attend :is(a, button, [role="option"], [role="tab"], [tabindex]):focus-visible,
 .dp-lit__item:focus-visible { outline:2px solid transparent !important; outline-offset:0 !important; }
-
 
   /* The lamp lands instead of travelling. The state is identical; only the journey is gone. */
   html.sf-reduce-motion .dp-attend { transition-duration:1ms; }
@@ -1274,7 +1266,6 @@ html.sf-high-contrast .dp-key--primary { --dpk-fill:#ffd98c; color:#000; }
   
   .dp-phos { color:CanvasText; text-shadow:none; }}
 
-
 #screens :is(.of-pause) .k-words__group {
   display:flex; align-items:center; gap:10px; list-style:none;
   margin:calc(12px * var(--dp-s, 1)) 0 4px; padding:0 2px;
@@ -1364,7 +1355,6 @@ html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="dril
   html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="drill"]) .fh-key:not(.fh-key--legend) { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
   html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="drill"]) .fh-key:not(.fh-key--legend):is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
-
 
 html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="drill"]) .fh-key.fh-key--primary { --dpk-fill:var(--dp-lamp); --dpk-cut:none; color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; text-shadow:none; }
 html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="drill"]) .fh-key.fh-key--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); box-shadow:var(--dp-lamp-glow); }
@@ -1512,7 +1502,6 @@ html body #screens .sf-mlog .sf-mlog-btns .k-word:is([aria-disabled='true'], :di
   html body #screens .sf-mlog .sf-mlog-btns .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
 
-
 html body #screens .sf-mlog .sf-mlog-close {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:10px; position:relative; width:auto;
@@ -1537,7 +1526,6 @@ html body #screens .sf-mlog .sf-mlog-close:is([aria-disabled='true'], :disabled)
   html body #screens .sf-mlog .sf-mlog-close { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
   html body #screens .sf-mlog .sf-mlog-close:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
-
 
 html body #screens .sf-mlog .sf-mlog-career-btn {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
@@ -1939,7 +1927,6 @@ html body #screens #sf-galaxymap.of-chart :is(#gm-set-course-btn, #gm-engage-rou
   html body #screens #sf-galaxymap.of-chart :is(#gm-set-course-btn, #gm-engage-route-btn, .gm-plot-btn) { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
   html body #screens #sf-galaxymap.of-chart :is(#gm-set-course-btn, #gm-engage-route-btn, .gm-plot-btn):is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
-
 
 html body #screens #sf-galaxymap.of-chart :is(#gm-set-course-btn, #gm-engage-route-btn):not(:disabled):not([aria-disabled="true"]) { --dpk-fill:var(--dp-lamp); --dpk-cut:none; color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; text-shadow:none; }
 html body #screens #sf-galaxymap.of-chart :is(#gm-set-course-btn, #gm-engage-route-btn):not(:disabled):not([aria-disabled="true"]):is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); box-shadow:var(--dp-lamp-glow); }
@@ -2383,7 +2370,6 @@ html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:is([aria-disa
   html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
 
-
 html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:10px; position:relative; width:auto;
@@ -2497,7 +2483,7 @@ html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:is([aria-disa
   html body #screens > .k-screen.sf-crucible-results .k-title .k-t-title { background:none; border-bottom:4px solid CanvasText; }
 }
 
-html body #screens .screen.sf-menu:not(.k-screen), html body #screens #sf-automation {
+html body #screens .screen.sf-menu:not(.k-screen) {
   --panel:#0d1116; --panel-2:#151a21; --panel-edge:rgb(232 226 212 / .12); --panel-edge-2:rgb(232 226 212 / .22);
   --ink:var(--dp-ink); --ink-dim:var(--dp-ink-dim); --ink-mute:var(--dp-ink-mute);
   --accent:var(--dp-lamp); --accent-2:var(--dp-lamp-hot); --accent-3:var(--dp-lamp);
@@ -2506,21 +2492,20 @@ html body #screens .screen.sf-menu:not(.k-screen), html body #screens #sf-automa
   --sf-display-face:var(--dp-face-etch); --sf-body-face:var(--dp-face-read); --sf-data-face:var(--dp-face-read);
   border:14px solid transparent; border-radius:0; border-image:none; background:var(--dp-field); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none;
 }
-html body #screens #sf-base :is(.base-plan, .base-slot, .base-spec, .base-ledger, .base-mod),
-html body #screens #sf-automation :is(.au-next, .au-summary, .au-metric, .au-card, .au-income, .au-outpost-flow, .au-miner-ops, .au-empty) { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; }
-html body #screens #sf-base :is(.base-slot, .base-mod):hover, html body #screens #sf-automation :is(.au-metric, .au-card):hover { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; background:linear-gradient(var(--dp-field-ink) 0 0), var(--dp-field); }
-html body #screens #sf-base .base-slot.empty, html body #screens #sf-automation .au-empty { background:linear-gradient(rgb(232 226 212 / .03) 0 0); color:var(--dp-ink-mute); }
+html body #screens #sf-base :is(.base-plan, .base-slot, .base-spec, .base-ledger, .base-mod) { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; }
+html body #screens #sf-base :is(.base-slot, .base-mod):hover { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; background:linear-gradient(var(--dp-field-ink) 0 0), var(--dp-field); }
+html body #screens #sf-base .base-slot.empty { background:linear-gradient(rgb(232 226 212 / .03) 0 0); color:var(--dp-ink-mute); }
 html body #screens #sf-base .base-plan--warn { background:linear-gradient(90deg, var(--dp-lamp) 2px, transparent 0), var(--dp-field); }
 html body #screens #sf-base .base-plan--bad { background:linear-gradient(90deg, var(--dp-danger) 2px, transparent 0), var(--dp-field); }
 html body #screens #sf-base .base-plan--ok { background:linear-gradient(90deg, var(--dp-ink-dim) 2px, transparent 0), var(--dp-field); }
-html body #screens #sf-automation .au-next { background:linear-gradient(90deg, var(--dp-lamp) 2px, transparent 0), var(--dp-field); }
+
 html body #screens #sf-base .base-ledger-cell { border-left:1px solid var(--dp-rule-hi); }
-html body #screens #sf-base .base-title, html body #screens #sf-automation .au-title {
+html body #screens #sf-base .base-title {
   font-family:var(--dp-face-display); font-variation-settings:"wght" 900, "wdth" 125; font-weight:inherit;
   font-size:clamp(22px, min(1.8vw, 3.2vh), 32px); letter-spacing:.05em; text-transform:uppercase; color:var(--dp-ink);
 }
-html body #screens #sf-automation .au-title::before { width:7px; height:7px; border-radius:50%; background:var(--dp-lamp); box-shadow:0 0 8px var(--dp-lamp-bloom); }
-html body #screens #sf-base :is(.base-plan-k, .base-ledger-k), html body #screens #sf-automation :is(.au-kicker, .au-section-h, .au-metric .k, .au-flow-k, .au-income .lbl, .au-program-label) {
+
+html body #screens #sf-base :is(.base-plan-k, .base-ledger-k) {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 720, "wdth" 72; font-weight:inherit; letter-spacing:.16em; color:var(--dp-ink-mute);
 }
 html body #screens #sf-base .base-sec-h { font-family:var(--dp-face-etch); font-variation-settings:"wght" 720, "wdth" 72; letter-spacing:.2em; color:var(--dp-ink-mute); }
@@ -2528,51 +2513,13 @@ html body #screens #sf-base .base-plan--warn .base-plan-k { color:var(--dp-lamp-
 html body #screens #sf-base .base-spec .verb { color:var(--dp-lamp-hot); }
 html body #screens #sf-base .base-spec .effect { color:var(--dp-ink); }
 html body #screens #sf-base .base-spec .risk { color:var(--dp-ink-dim); }
-html body #screens #sf-base :is(.base-slot .nm, .base-spec .nm, .base-mod .nm, .base-plan-title), html body #screens #sf-automation :is(.au-next-title, .au-card .nm) {
+html body #screens #sf-base :is(.base-slot .nm, .base-spec .nm, .base-mod .nm, .base-plan-title) {
   font-family:var(--dp-face-etch); font-variation-settings:"wght" 780, "wdth" 84; font-weight:inherit; letter-spacing:.04em; text-transform:uppercase; color:var(--dp-ink);
 }
-html body #screens #sf-automation :is(.au-section-h, .au-head) { border-bottom:1px solid var(--dp-rule); background:none; }
-html body #screens #sf-automation .au-credits { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; color:var(--dp-ink); }
-html body #screens #sf-automation :is(.au-capbar, .au-storebar, .au-minibar) { border:0; border-radius:0; background:var(--dp-rule-hi); box-shadow:none; }
-html body #screens #sf-automation .au-capfill { background:var(--dp-lamp); box-shadow:0 0 8px var(--dp-lamp-bloom); }
-html body #screens #sf-automation .au-minibar > i { background:var(--dp-ink-dim); }
-html body #screens #sf-automation :is(.au-pill, .au-program-badge) { border:1px solid var(--dp-rule-hi); border-radius:0; background:none; box-shadow:none;
-  font-family:var(--dp-face-etch); font-variation-settings:"wght" 720, "wdth" 74; letter-spacing:.14em; color:var(--dp-ink-dim); }
-html body #screens #sf-automation .au-pill.warn { color:var(--dp-lamp-hot); border-color:rgb(242 185 80 / .5); }
-html body #screens #sf-automation .au-pill.bad { color:var(--dp-danger-hot); border-color:rgb(255 80 56 / .55); }
-html body #screens #sf-automation .au-pill.ok { color:var(--dp-ink); }
-html body #screens #sf-automation .au-tabs { gap:0 18px; padding:0; border:0; border-radius:0; box-shadow:none; background:linear-gradient(0deg, var(--dp-rule-hi) 1px, transparent 0); }
-html body #screens #sf-automation .au-tab { min-height:30px; padding:0 2px; border:0; border-radius:0; box-shadow:none; background:none;
-  font-family:var(--dp-face-etch); font-variation-settings:"wght" 720, "wdth" 74; font-weight:inherit; letter-spacing:.14em; color:var(--dp-ink-dim); }
-html body #screens #sf-automation .au-tab:hover { color:var(--dp-ink); background:none; }
-html body #screens #sf-automation .au-tab:focus-visible { outline:2px solid var(--dp-ink) !important; outline-offset:3px; color:var(--dp-ink); }
-html body #screens #sf-automation .au-tab.active { color:var(--dp-ink); text-shadow:none; background:linear-gradient(0deg, var(--dp-lamp) 2px, transparent 0); box-shadow:0 8px 10px -8px var(--dp-lamp-bloom); }
 
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button) {
-  --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
-  box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:10px; position:relative; width:auto;
-  min-height:var(--dp-key-h-2); padding:0 calc(var(--dp-cut) + 14px) 0 16px; border:0; border-image:none; border-radius:0;
-  background:var(--dpk-cut), var(--dpk-bracket), var(--dpk-rule), linear-gradient(225deg, transparent calc(var(--dp-cut) * .7071), var(--dpk-fill) 0); box-shadow:none; filter:none;
-  font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 92; font-size:13px; line-height:1.1;
-  letter-spacing:.1em; text-transform:uppercase; color:var(--dp-ink); text-shadow:none;
-  transition:color var(--dp-d-cut) var(--dp-ease-lamp), box-shadow var(--dp-d-cut) var(--dp-ease-lamp);
-}
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button)::after { display:none; }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button):hover { --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button):focus-visible { outline:0 solid transparent !important; --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); --dpk-bracket:var(--dp-bracket); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button):active { --dpk-fill:rgb(232 226 212 / .05); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button)[aria-pressed='true'] { --dpk-cut:var(--dp-cut-lit); color:var(--dp-lamp-hot); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button).k-word--primary { --dpk-fill:var(--dp-lamp); color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button).k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); --dpk-cut:none; box-shadow:var(--dp-lamp-glow); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button).k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button).k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
-html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button):is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
- html.sf-reduce-motion html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button) { transition:none; } 
+ 
 @media (forced-colors:active) {
-  html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button) { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
-  html body #screens #sf-automation :is(.au-close, .au-cta, .au-card button, .au-outpost-detail button):is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
-
 
 html body #screens #sf-base button.sf-btn {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
@@ -2599,20 +2546,11 @@ html body #screens #sf-base button.sf-btn:is([aria-disabled='true'], :disabled) 
   html body #screens #sf-base button.sf-btn:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
 
-
-html body #screens #sf-automation .au-cta:not(:disabled) { --dpk-fill:var(--dp-lamp); --dpk-cut:none; color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; text-shadow:none; }
-html body #screens #sf-automation .au-cta:not(:disabled):is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); box-shadow:var(--dp-lamp-glow); }
-html body #screens #sf-automation .au-cta:not(:disabled):active { --dpk-fill:var(--dp-lamp-dim); }
-html body #screens #sf-automation .au-card button.au-recall:not(:disabled) { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
-html body #screens #sf-automation .au-card button.au-recall:is(:hover, :focus-visible):not(:disabled) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
-html body #screens #sf-automation .au-program { border:0; border-radius:0; background:var(--dp-field); box-shadow:none; transform:none; translate:none; color:var(--dp-ink); }
-html body #screens #sf-automation .au-outpost-detail summary { color:var(--dp-lamp-hot); }
 @media (forced-colors:active) {
-  html body #screens .screen.sf-menu:not(.k-screen), html body #screens #sf-automation { border:1px solid CanvasText; background:Canvas; }
-  html body #screens #sf-base :is(.base-plan, .base-slot, .base-spec, .base-ledger, .base-mod), html body #screens #sf-automation :is(.au-next, .au-summary, .au-metric, .au-card, .au-income, .au-outpost-flow, .au-miner-ops, .au-empty) {
+  html body #screens .screen.sf-menu:not(.k-screen) { border:1px solid CanvasText; background:Canvas; }
+  html body #screens #sf-base :is(.base-plan, .base-slot, .base-spec, .base-ledger, .base-mod) {
     background:Canvas; border:1px solid CanvasText; box-shadow:none;
   }
-  html body #screens #sf-automation .au-tab.active { outline:2px solid Highlight !important; }
 }/* the legend: each word wears the form its nodes wear, not a bead */
 html body #screens #sf-techtree .k-foot { align-items:center; }@media (forced-colors:active) {}
 /* codex: an archive and a reader. The entry is a page sized to its words, filed under its section,
@@ -2823,7 +2761,6 @@ html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="dril
   .race-map rect,.race-map path { fill:CanvasText; }
 }
 
-
 .sfs { display: block; font-variant-numeric: tabular-nums; max-width: 340px; }
 .sfs__head { margin: 0 0 10px; }
 .sfs__word {
@@ -2875,8 +2812,6 @@ html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="dril
 .sfs--compact .sfs__stat { padding: 3px 0 4px; }
 
   html:not(.sf-reduce-motion) .sfs__pip { transition: background-color 120ms linear; }
-
-
 
 @media (forced-colors:active) {
   .dp-annunc { border:1px solid CanvasText; }

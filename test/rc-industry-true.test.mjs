@@ -104,8 +104,7 @@ test('tier-1 shop and owned cards say the honest uncapped figure before upkeep; 
     h.state.player.activeShipIndex = 0;
     h.state.player.researchedNodes = ['tech_drone_control'];
     const earnings = describeDroneEarnings(h.state, MK1);
-    assert.equal(earnings.capPerMin, 112.5);
-    assert.equal(earnings.cappedPerMin, null);
+    assert.ok(!('capPerMin' in earnings), 'the retired ceiling is not carried along');
     assert.equal(earnings.grossPerMin, MK1.mineRate * 60 * COMMODITIES.find((c) => c.id === 'cmdty_ore_iron').basePrice);
     const expectedFigure = String(Math.round(earnings.grossPerMin));
     for (const token of [expectedFigure, 'cr per minute', 'before upkeep']) assert.ok(earnings.text.includes(token));
@@ -130,17 +129,14 @@ test('multiple manual drones describe one honest uncapped figure, while depot sa
     const group = { ...h.g, count: 2 };
     const earnings = describeDroneEarnings(h.state, group);
     assert.equal(earnings.grossPerMin, describeDroneEarnings(h.state, MK1).grossPerMin * 2);
-    assert.equal(earnings.cappedPerMin, null);
     assert.match(earnings.text, /cr per minute before upkeep/);
     h.state.automation.drones.push({ ...h.g, id: 'other' });
-    for (const g of h.state.automation.drones) assert.equal(describeDroneEarnings(h.state, g).capPerMin, 112.5);
     h.g.program = { templateId: 'mine_to_depot' };
     h.g.operation = { storedUnits: 7, storedCap: 40, grossUnits: 9,
       lastSale: { credited: 987, quantity: 11 }, operatingCostPerMin: 6 };
     const before = copy(h.g.operation.lastSale);
     const throughput = describeDroneEarnings(h.state, h.g);
     assert.equal(throughput.settlement, 'throughput');
-    assert.equal(throughput.cappedPerMin, null);
     const owned = renderDrones(screenFor(h.state)).find((c) => c.className === 'au-card');
     assert.match(owned.innerHTML, /Depot sales/);
     assert.match(owned.innerHTML, /987 cr for 11 units/);

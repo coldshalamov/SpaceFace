@@ -1182,7 +1182,7 @@ function seedAutomationShot(gameState) {
       pos: { x: px + 140, y: 0, z: pz + 90 },
       recipeId: 'outpost_fuelsynth', storage: 120, storageGoodId: 'cmdty_fuel_cells',
       storageCap: 400, defense: 15, upkeepPerMin: 40, autoSell: true, raidCooldown: 0,
-      status: 'producing', ratePerMin: 0.7,
+      status: 'producing', ratePerMin: 3259, // 42 fuel cells a minute at the local price less a fifth
       production: {
         status: 'producing', actualRate: 0.7, requestedRate: 0.7,
         outputGoodId: 'cmdty_fuel_cells', localFeeders: 0,
@@ -1205,6 +1205,18 @@ function seedAutomationShot(gameState) {
     },
   ];
   a.accumulators = { ...(a.accumulators || {}), upkeepDebt: 540 };
+}
+
+/** The board of a player who has just bought his first drone, and owns nothing else. */
+function seedFirstDroneShot(gameState) {
+  const a = gameState.automation;
+  a.outposts = [];
+  a.traders = [];
+  a.accumulators = { ...(a.accumulators || {}), upkeepDebt: 0 };
+  a.drones = [{
+    id: 'bench-drone-1', defId: 'drone_mk1', status: 'mining', ratePerMin: 336, buffer: 14, fuel: 62, fuelMax: 100,
+    sectorId: gameState.world.currentSectorId, entityIds: [], count: 1,
+  }];
 }
 
 // Match newGameStartTransition, saveSystem and the boot-menu handoff.
@@ -1839,6 +1851,7 @@ async function goto(rawId) {
       if (id === 'base' && shot.base) await seedBaseShot(state, shot.base);
       else unseedBaseShot(state);
       if (id === 'automation' && shot.outposts === 'stocked') seedAutomationShot(state);
+      else if (id === 'automation' && shot.outposts === 'first-drone') seedFirstDroneShot(state);
       else if (state.automation && (state.automation.outposts || []).length) state.automation.outposts = [];
       // A codex shot with `record` opens the Figures tab over a lived-in Record (tools/ui-bench-record.js).
       if (shot.record) {

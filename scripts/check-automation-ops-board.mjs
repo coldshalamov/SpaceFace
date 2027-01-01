@@ -202,7 +202,7 @@ const distressedState = {
   },
 };
 next = automationNextAction(distressedState);
-assert.match(next.title, /Stabilize/, 'distressed assets should override growth recommendations');
+assert.match(next.title, /Mk1 has stopped/, 'a stopped machine, by name, should override growth recommendations');
 
 let wingmanState = describeWingmanDeployment({ id: 'f1', status: 'escort', order: 'escort', _liveId: 'ship_live_1' });
 assert.equal(wingmanState.state, 'live', 'live wingmen should be labeled as deployed in-sector');

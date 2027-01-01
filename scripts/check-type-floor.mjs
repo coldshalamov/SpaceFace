@@ -115,7 +115,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/visorInstruments.js',
   'src/ui/orrery/wingmanLayouts.js',
   'src/ui/pilotCardsCss.js',
-  'src/ui/screens/automationPanel.js',
   'src/ui/screens/crucible.js',
   'src/ui/screens/drill.js',
   'src/ui/screens/newGame.js',

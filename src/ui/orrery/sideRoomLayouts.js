@@ -1,4 +1,4 @@
-// The working screens off the main corridor, desktop: the drone nest for Automation, the claims office for
+// The working screens off the main corridor, desktop: the claims office for
 // Outposts, the scrap stall for Ship Equipment, the bounty office for Wanted, the card table for Manifest,
 // the race garage for Circuits, the dry dock for the ship page and the drill board for the range.
 //
@@ -8,7 +8,6 @@ import { ensureStyle } from '../kit/style.js';
 import { fitUnits, KEY, PLATE, QUIET, roomScale, STENCIL, WIDE } from './houseParts.js';
 
 const room = (id) => `.screen[data-room="${id}"]`;
-const AUT = room('drone-nest');
 const CLM = room('claim-office');
 const EQP = room('scrap-stall');
 const WNT = room('wanted-room');
@@ -23,48 +22,10 @@ const CHOSEN = 'background:#f7b83d !important; border-color:#f7b83d !important; 
 const buildStyles = () => `
 @layer base {
 ${WIDE} {
-  /* Automation and Outposts were cards in the middle of the window: here they have the whole room. */
-  :is(${AUT}, ${CLM}) { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; transform:none !important; translate:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; box-sizing:border-box !important; }
+  /* Outposts was a card in the middle of the window: here it has the whole room. */
+  ${CLM} { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; transform:none !important; translate:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; box-sizing:border-box !important; }
   :is(${SHP}, ${RAC}) { scrollbar-gutter:auto !important; }
   ${RAC} > * { zoom:1 !important; }
-
-  /* ── AUTOMATION: the drone nest ── */
-  ${AUT} { align-items:flex-start !important; justify-content:flex-start !important; padding:clamp(24px, 4.6vh, 60px) var(--gut) clamp(18px, 3vh, 40px) !important; }
-  ${AUT} > :is(.au-head, .au-body) { width:min(64vw, 1240px) !important; max-width:none !important; margin:0 !important; padding:0 !important; background:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; }
-  ${AUT} .au-title { ${STENCIL} ${BIG} }
-  ${AUT} .au-title { font-size:clamp(50px, 5.3vw, 106px) !important; }
-  ${AUT} .au-top { align-items:flex-start !important; margin:0 0 clamp(12px, 2vh, 24px) !important; }
-  ${AUT} .au-credits, ${AUT} .au-credits span { ${STENCIL} font-size:clamp(24px, 2vw, 38px) !important; line-height:1 !important; color:#f7b83d !important; }
-  ${AUT} .au-income { padding:14px 18px !important; ${PLATE} }
-  ${AUT} .au-meter .val { ${STENCIL} font-size:clamp(20px, 1.6vw, 28px) !important; color:#f6f1e4 !important; }
-  ${AUT} :is(.lbl, .au-captxt, .au-flow__cap, .au-kicker, .au-next-meta, .au-route__to, .au-metric .k, .au-metric .s, .au-card .meta, .au-card .meta span) { font-size:14px !important; line-height:1.3 !important; }
-  ${AUT} .au-node { font-size:14px !important; }
-  ${AUT} .au-tabs { gap:0 !important; margin:clamp(10px, 1.6vh, 20px) 0 !important; }
-  ${AUT} .au-tab { ${STENCIL} height:46px !important; padding:0 22px !important; font-size:clamp(17px, 1.35vw, 24px) !important; background:rgb(8 10 13 / .87) !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; color:rgb(246 241 228 / .86) !important; }
-  ${AUT} .au-tab:is(:hover, :focus-visible) { color:#f7b83d !important; }
-  ${AUT} .au-tab.active { ${CHOSEN} clip-path:polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%) !important; }
-  ${AUT} .au-body { scrollbar-gutter:stable !important; padding-right:10px !important; }
-  ${AUT} .au-industry { padding:10px 18px !important; background:rgb(8 10 13 / .87) !important; }
-  ${AUT} .au-industry li { font-size:15px !important; list-style:none !important; line-height:1.5 !important; }
-  ${AUT} .au-next { ${PLATE} border-left:5px solid #f7b83d !important; padding:16px 20px !important; box-sizing:border-box !important; }
-  ${AUT} .au-next-title { ${STENCIL} font-size:clamp(20px, 1.6vw, 28px) !important; line-height:1 !important; margin:4px 0 6px !important; }
-  ${AUT} .au-next-body { font-size:15px !important; }
-  ${KEY(`${AUT} .au-cta`)}
-  ${AUT} .au-next-meta { white-space:nowrap !important; }
-  ${AUT} .au-next-row { flex-wrap:wrap !important; gap:8px 14px !important; }
-  ${AUT} .au-cta { padding:0 16px !important; ${STENCIL} height:44px !important; font-size:18px !important; color:#110f0a !important; }
-  ${AUT} .au-summary { ${PLATE} align-self:stretch !important; height:auto !important; }
-  ${AUT} :is(.au-credits, .au-credits span) { white-space:nowrap !important; }
-  ${AUT} .au-summary { grid-template-columns:repeat(2, minmax(0, 1fr)) !important; }
-  ${AUT} .au-metric .s { white-space:normal !important; overflow:visible !important; text-overflow:clip !important; }
-  ${AUT} .au-metric { border-color:rgb(243 234 214 / .14) !important; }
-  ${AUT} .au-metric .v { ${STENCIL} font-size:clamp(18px, 1.35vw, 25px) !important; line-height:1.05 !important; color:#f6f1e4 !important; }
-  ${AUT} .au-section-h { ${STENCIL} font-size:clamp(18px, 1.3vw, 24px) !important; line-height:1 !important; color:#f7b83d !important; border:0 !important; margin-top:clamp(12px, 2vh, 24px) !important; }
-  ${AUT} .au-empty { ${PLATE} font-size:15px !important; }
-  ${AUT} .au-card { ${PLATE} padding:12px 18px !important; margin-bottom:6px !important; }
-  ${AUT} .au-card .nm { ${STENCIL} font-size:clamp(22px, 1.7vw, 32px) !important; line-height:1 !important; color:#f6f1e4 !important; }
-  ${QUIET(`${AUT} :is(.au-buy, .au-close)`)}
-  ${AUT} :is(.au-buy, .au-close) { height:42px !important; }
 
   /* ── OUTPOSTS: the claims office ── */
   ${CLM}.is-empty { align-items:flex-start !important; justify-content:center !important; padding:clamp(24px, 4.6vh, 60px) var(--gut) !important; }
@@ -201,4 +162,4 @@ ${WIDE} {
 }
 `;
 
-export function injectSideRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-side-room-style', () => fitUnits(buildStyles()) + roomScale(`:is(${[AUT, TBL, CLM].join(', ')})`) + roomScale(RAC, 1)); }
+export function injectSideRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-side-room-style', () => fitUnits(buildStyles()) + roomScale(`:is(${[TBL, CLM].join(', ')})`) + roomScale(RAC, 1)); }

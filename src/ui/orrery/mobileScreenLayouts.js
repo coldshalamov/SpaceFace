@@ -15,7 +15,6 @@ const W = `${P} :is(.sx-sw)`;
 const YARD = `${B} .sx-sw.orr-sw--jig:not(.sx-sw--buying):not(.is-choosing)`;
 const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
-const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
 /** The title on a phone, on its side or held upright. No data-sf-mobile and no phone class in the selectors (see
  *  the block's note); pointer:coarse is the touch deck's own test, so a short or narrow desktop window, touch screen
  *  or not, keeps the desk doors. */
@@ -31,7 +30,7 @@ export const MOBILE_SCREEN_CSS = `
 @media ${PHONE_SHEET_MEDIA} {
   ${P} { --k-margin:14px; --k-gap:18px; --k-s:1; min-height:0 !important;
     height:100%; max-height:100dvh !important; scroll-padding:12px 0 90px; }
-  ${P} *, ${A} * { box-sizing:border-box; }
+  ${P} * { box-sizing:border-box; }
   ${P} [hidden] { display:none !important; }
   ${P} :is(button, [role="button"], select, input) { min-height:44px !important; }
   ${P} :is(.k-title, .dp-frame__head) { min-width:0; }
@@ -666,28 +665,6 @@ export const MOBILE_SCREEN_CSS = `
     ${V} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"ship" "page" "slots" "foot" !important;
       grid-template-rows:minmax(0,1fr) minmax(250px,auto) 120px 44px !important; }
   }
-
-  /* Operations keeps all four tabs, purchasing prerequisites and flow instruments readable. */
-  ${A} { width:100% !important; height:100% !important; min-width:0 !important; max-width:100% !important;
-    overflow-y:auto !important; overflow-x:hidden !important; }
-  ${A} .au-head, ${A} .au-body { padding:12px !important; }
-  ${A} .au-top, ${A} .au-top-right, ${A} .au-income { flex-wrap:wrap !important; gap:12px !important; }
-  ${A} .au-title { font-size:28px !important; }
-  ${A} .au-top-right { justify-content:space-between; width:100%; }
-  ${A} .au-body { flex:none !important; overflow:visible !important; }
-  ${A} .au-flow { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    flex:0 0 100% !important; width:100% !important; gap:10px 14px !important; margin:0 !important; }
-  ${A} .au-flow__cap { grid-column:1 / -1; white-space:normal !important; margin:0 !important; }
-  ${A} .au-node { min-width:0 !important; }
-  ${A} .au-node__ring { width:44px !important; height:44px !important; }
-  ${A} .au-command, ${A} .au-summary { grid-template-columns:minmax(0,1fr) !important; gap:16px !important; }
-  ${A} .au-next-row { flex-direction:column !important; align-items:flex-start !important; gap:10px !important; }
-  ${A} .au-next-body { display:block !important; -webkit-line-clamp:unset !important; overflow:visible !important; }
-  ${A} .au-shop .grow, ${A} .au-shop .meta { grid-template-columns:minmax(0,1fr) !important; grid-auto-flow:row !important; }
-  ${A} .au-shop .meta { grid-column:1 !important; }
-  ${A} .au-shop .meta > span { white-space:normal !important; }
-  ${A} .au-card { min-width:0 !important; }
-  ${A} button { min-height:44px !important; max-width:100%; white-space:normal !important; }
 
   /* The mine remains a playfield; its toolbar wraps inside it instead of clipping Leave. */
   ${P} .ast-screen { width:100% !important; max-width:100% !important; min-width:0; }

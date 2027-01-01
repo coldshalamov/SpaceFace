@@ -374,7 +374,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'loading-counted', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure', counted: true },
   { id: 'loading-boot', screen: 'bootOverlay', backdrop: 'title', loading: 'boot' },
   { id: 'loading-pressed', screen: 'bootOverlay', backdrop: 'title', loading: 'opening-screen' },
-  { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'stocked' },
+  { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'first-drone' },
   { id: 'automation-outposts', screen: 'automation', backdrop: 'shell', outposts: 'stocked', focus: 'outposts' },
 
   { id: 'sandbox', screen: 'sandbox', backdrop: 'title' },
