@@ -11018,8 +11018,7 @@
         "replays"
       ],
       "dependsOn": [
-        "CONTENT-UNDERDECK-SHELL-HATCH",
-        "SIM-HEIGHT-COMBAT-ROPE"
+        "CONTENT-UNDERDECK-SHELL-HATCH"
       ],
       "files": [
         "src/features/derelictExpedition/runtime.js",
@@ -17448,7 +17447,6 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "SIM-ADVENTURE-HEIGHT",
         "PLAY-RELIC-SEAL"
       ],
       "files": [
@@ -17490,8 +17488,7 @@
       "serialOn": [],
       "dependsOn": [
         "SIM-RELIC-TABLE",
-        "SIM-HEIGHT-STATE",
-        "SIM-ADVENTURE-HEIGHT"
+        "SIM-HEIGHT-STATE"
       ],
       "files": [
         "src/data/precursorMachines.js",
@@ -17535,7 +17532,6 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "SIM-ADVENTURE-HEIGHT",
         "CONTENT-RELIC-SITE-EQUATION"
       ],
       "files": [
@@ -17580,7 +17576,6 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "SIM-ADVENTURE-HEIGHT",
         "PLAY-RELIC-CROOK"
       ],
       "files": [
@@ -17623,7 +17618,6 @@
       "dependsOn": [
         "SIM-RELIC-TABLE",
         "SIM-HEIGHT-STATE",
-        "SIM-ADVENTURE-HEIGHT",
         "SIM-ROPE-TRIPWIRE",
         "FX-RELIC-BENDS"
       ],
@@ -24785,9 +24779,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-HEIGHT-COMBAT-ROPE"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/collisionProxyManifests.js",
         "src/core/sg02DynamicBodyOwner.js",
@@ -24829,9 +24821,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-ADVENTURE-HEIGHT"
-      ],
+      "dependsOn": [],
       "files": [
         "src/core/physics/floorLaw.js",
         "src/systems/flightV3.js",
@@ -25044,8 +25034,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-DEEP-PLACES-OWNER",
-        "SIM-HEIGHT-COMBAT-ROPE"
+        "CONTENT-DEEP-PLACES-OWNER"
       ],
       "files": [
         "src/systems/deepPlaces/ledgerCore.js",
@@ -29541,7 +29530,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "In the chase view the pilot sees a fixed sight 380 WU ahead of the nose, where the guns and the powers point. The lead mark on the ship they fight and the off-screen threat marks they already know stay as they are."
+      "outcome": "In the chase view the pilot sees a fixed sight 380 WU ahead of the nose, where the guns and the powers point. The lead mark on the ship they fight and the off-screen threat marks they already know stay as they are.",
+      "closed": "Cut on 1 January 2027: in the chase view the guns, F and the powers already go to what the blue pointer covers, at its own height (pointerSurface in src/core/simLaneMain.js). A second sight on the nose would be a mark that nothing follows, and the pointer belongs under the hand."
     },
     {
       "id": "PLAY-CHASE-SIGHT-AIM",
@@ -29583,7 +29573,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Behind the ship the pilot never needs a cursor for a power: Pull, Pin and the Bomb land where the fixed sight points. The Rope and the guns aim as they do today."
+      "outcome": "Behind the ship the pilot never needs a cursor for a power: Pull, Pin and the Bomb land where the fixed sight points. The Rope and the guns aim as they do today.",
+      "closed": "Cut on 1 January 2027: it moved Pull, Pin and the Bomb off the pointer and onto the nose. The pointer stays exactly under the hand in both views."
     },
     {
       "id": "PLAY-CHASE-SIGHT-GRAB",
@@ -32019,7 +32010,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "A shot fired down the lane clears a rail or strikes it for the same reason the sight says it will."
+      "outcome": "A shot fired down the lane clears a rail or strikes it for the same reason the sight says it will.",
+      "closed": "Cut on 1 January 2027: done. A shot leaves the real muzzle, flies to the hull the pointer shows and stops on cover at its own height (test/chase-deck-combat.test.mjs, test/passage-pilot-fire.test.mjs, test/chase-projectiles.test.mjs)."
     },
     {
       "id": "SIM-HEIGHT-COMBAT-BLASTS",
@@ -32037,9 +32029,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "SIM-HEIGHT-COMBAT-SHOTS"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/weapons.js",
         "src/systems/fields.js",
@@ -32105,7 +32095,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "When I can see two loads one above the other I can tell which one the alien will reach."
+      "outcome": "When I can see two loads one above the other I can tell which one the alien will reach.",
+      "closed": "Cut on 1 January 2027: done. F takes the body the pointer shows, above or below, and tows it through a dive (pointerPick in src/systems/tetherGameplay.js, test/flight-passage-loads.test.mjs, test/passage-rope.test.mjs)."
     },
     {"id":"FX-MUSIC-ARRANGEMENT-ROUND","title":"A Swarm round builds from drums alone to the full band","domain":"FX","fullRowAt":"c0196beddb"},
     {"id":"FX-MUSIC-ARRANGEMENT-ROOMS","title":"Lagrange swings and Cryo waltzes","domain":"FX","priority":100,"fullRowAt":"c0196beddb"},
@@ -32127,8 +32118,7 @@
         "replays"
       ],
       "dependsOn": [
-        "PLAY-BREAK-ROLL",
-        "PLAY-CHASE-SIGHT-AIM"
+        "PLAY-BREAK-ROLL"
       ],
       "files": [
         "src/systems/plants/ceresSweep.js",
@@ -35639,12 +35629,12 @@
     {
       "id": "SIM-HAUL-PAYS",
       "board": "engine",
-      "title": "Letting go of a haul pays, and a big one pays far more",
+      "title": "A haul that hits pays by its square",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 12,
+      "priority": 10,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -35652,10 +35642,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
-        "SIM-HAUL-LET-GO"
-      ],
+      "dependsOn": [],
       "files": [
         "src/systems/haul.js",
         "src/data/haul.js",
@@ -35669,9 +35656,9 @@
         "test/practice-settle-rewards.test.mjs",
         "test/swarm-drops.test.mjs"
       ],
-      "player": "Let six dead ships go into a live one and 108 Scrap drops into your purse on the hit.",
-      "design": "The rule: 3 x n x n Scrap, once, when a haul the pilot let go hits a hostile ship or a boss within 4 seconds; half of that when the Rope snapped or an enemy cut it. n is the number of dead ships aboard that have not been paid for before in this run. Under three pays nothing. 3 pays 27, 5 pays 75, 6 pays 108, 8 pays 192.\nOwners: src/systems/haul.js knows what was thrown and what it hit. src/systems/survivalRewards.js decides the money. src/systems/runSession.js award() stays the one writer of the purse.\n1. src/data/haul.js, add to HAUL: payTicks 240, payFrom 3, payPerSquare 3.\n2. src/systems/haul.js, two memories on the system, never saved: this._claims, an array, and this._paidShips, a Set of \"id:generation\". Empty both on run:started, run:ended and game:new. Where haul:launched is emitted, push { claim: state.tick, coreId, coreGen, ships: the id and generation of every ship aboard, until: state.tick + 240, chosen: true }. Every launch is the pilot's own F or his Telekinesis throw, so it is chosen, however that haul ends. haul:caught deletes the claim of that core.\n3. A Rope that was not let go. haul.js already listens to tether:releaseRated. When it names the core of the held haul with deliberate false, no roundCut, and breakReason \"threshold\" or \"physics_break\" (it snapped) or \"action_cut\", \"specialist_cut\" or \"counterplay_cut\" (an enemy cut it), remember that. Where update then drops the haul, push the same claim from state.haul before the record is emptied, with chosen: false. There is still no burst. Any other end of the Rope (a dead core, a new room, the end of a run, a changed ship) makes no claim.\n4. haul:burst gains two plain fields, always there. shipIds: the ids of the ships that were aboard. hitId: the id of the body it burst on, or null when there was no contact. Emit it from one method, so no burst lacks them. Also listen to haul:burst: one with reason \"eaten\" (SIM-MAW-MOUTHFUL sends it when the Maw swallows a haul) counts as the hit for the open claim of its coreId, at its x and z. A haul eaten off the Rope has no claim and pays nothing.\n5. The hit. In the physics:impact handler that is already there, before its early returns, and only when _claims is not empty: one body is the core of a claim, or one of its ships once they are loose, matched by id AND generation; the other is a ship or drone for which isHostileForAI(state, other, player) is true, as in the haul rule, or has data.boss. Count it when that other body has alive false as well: this contact has often just broken it. The payload is reused, so copy the claim and the contact point and act in update.\n6. In update: owed = the ships of that claim whose key is not in _paidShips. Remove the claim either way, so only the first hit counts. When owed is 3 or more, add all their keys to _paidShips and emit haul:landed { claim, owed, chosen, x, z }. Under three emit nothing and mark nothing, so those ships can still be part of a bigger haul. Drop a claim when its 240 ticks are over.\n7. src/systems/survivalRewards.js: a handler for haul:landed beside the others in init, only in a live Swarm run and only when owed is at least 3. credits = Math.round(3 * owed * owed * this._creditScale(run)); score = 30 * owed * owed (award() applies the difficulty's multiplier); when chosen is false, credits = Math.floor(credits / 2) and score = Math.floor(score / 2). Then this._emit(\"run:awardRequested\", { credits, score, reason: \"swarm:haul\", wave: run.wave }), as the other awards in this file. 3 ships are 270 points (2 years on the sentence), 5 are 750 (5), 8 are 1,920 (13), 12 are 4,320 (29). haul.js already sends each let-go once, so the rewards record gains no field.\n8. src/data/swarmDrops.js, SWARM_DROP_EARNING_REASON: add swarm:haul$ to the list, so Double Scrap doubles it like every other earning.\n9. The page needs nothing. src/ui/survivalHud.js _onAwarded already prints \"+108 SCRAP\" once in the Scrap line for any award. Add no other text, number or sound. The same corner line prints the score part by itself, as years once PLAY-SCORE-IN-YEARS lands. No stamp.\nTwo hauls in the air have two claims, and each pays for itself, whichever hits first.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/data/haul.js,src/systems/survivalRewards.js,src/data/swarmDrops.js,test/haul-pays.test.mjs -- node --test test/haul-pays.test.mjs test/swarm-clear-scrap-every-run.test.mjs test/sf-278-once-only-reward.test.mjs test/practice-settle-rewards.test.mjs test/swarm-drops.test.mjs\ntest/haul-pays.test.mjs uses the Foundry harness of test/haul.test.mjs with survivalRewards and runSession in the systems list, real breaks and real F presses. Three aboard let go at a Reaver: one run:awarded, 27 Scrap at stake 1. Three let go into one Wasp, which the contact breaks outright: 27. Six give 108. Two give none. Three that burst on a wall first, one of them killing a Wasp 100 ticks later: 27, once; 241 ticks later nothing. The same three wrecks gathered again and let go again pay nothing; with three fresh ones among them they pay for the three. A second haul let go while the first is still flying: both pay in full, also when the first hits last. The live attachment broken with reason \"threshold\", three aboard: no haul:burst, and 13 at their first hit; a Rope that a new round cuts pays nothing. Two hits in one flight pay once. A burst of three on a wall carries three shipIds and the wall's id as hitId; one on the clock has hitId null. A haul:burst with reason \"eaten\" put on the bus: 27 for a haul let go, nothing for one on the Rope (SIM-MAW-MOUTHFUL makes the real one later). With Double Scrap running the purse gains twice.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records.\nThree let go at a Reaver add 270 score once at the middle difficulty; the same three wrecks again add none; three on a Rope that snapped add 135.",
+      "player": "Let six dead ships go into a live one and 108 Scrap lands on the hit. Three would have paid 27.",
+      "design": "The rule in one line: a haul you let go that hits an enemy pays 3 x n x n Scrap, once. n is how many dead ships were aboard that have not paid before in this run. Under three pays nothing. 3 pays 27, 5 pays 75, 6 pays 108, 8 pays 192. Swarm only. A Rope that snaps or is cut pays nothing: you did not let go.\nThe game already knows whether a throw hit. haul:burst carries struck (ships it broke on the way, plus the boss or heavy it stopped on), and haul:landed is sent once when a throw that had hit nobody breaks somebody with its loose ships within 75 ticks. Build on those two. Add no new hit test.\n1. src/data/haul.js, in HAUL: payFrom: 3, payPerSquare: 3, scorePerSquare: 30.\n2. src/systems/haul.js:\n   a. In _clear(): this._paid = new Set(); It holds \"id:generation\" of every dead ship that has paid. It is never saved.\n   b. In _burst(), where count++ runs for a living wreck, also push ship.id + ':' + ship.gen onto a local array named keys. Put keys on this._spray beside told and until.\n   c. New method _pay(keys, x, z): return unless isSwarmRun(this.state.run). fresh = keys not in this._paid. Return when fresh.length < HAUL.payFrom, and mark nothing, so those ships can still be part of a bigger throw. Otherwise add them all and emit 'haul:paid' { count: fresh.length, x, z }.\n   d. Call it at the end of _burst() when told.struck > 0, and in _onSprayKill() right after haul:landed is sent, with the keys kept on spray.\n3. src/systems/survivalRewards.js, a handler 'haul:paid' beside the others in init, calling _onHaulPaid(p): const run = liveRun(this.state); return unless it is a Swarm ruleset. n = p.count. Emit run:awardRequested with { credits: Math.round(HAUL.payPerSquare * n * n * this._creditScale(run)), score: HAUL.scorePerSquare * n * n, reason: 'swarm:haul', wave: run.wave, killReward: killRewardOrigin(null, { x: p.x, z: p.z }, n, n) }.\n4. src/data/swarmDrops.js, SWARM_DROP_EARNING_REASON: add swarm:haul$ to the list, so Double Scrap doubles it.\n5. The corner already prints the Scrap of any award. Add no number, stamp or panel.",
+      "check": "npm test -- test/haul-pays.test.mjs test/haul.test.mjs test/swarm-clear-scrap-every-run.test.mjs test/sf-278-once-only-reward.test.mjs test/swarm-drops.test.mjs\ntest/haul-pays.test.mjs copies the Foundry harness of test/haul.test.mjs, with survivalRewards and runSession in the systems list, real breaks and real F presses. Three aboard let go into one Wasp: one run:awarded, 27 Scrap at stake 1. Six: 108. Two: none. Three that burst on a wall, one of them breaking a Wasp 40 ticks later: 27, once. The same three gathered again and thrown again: nothing. The Rope broken with reason threshold: nothing. With Double Scrap the purse gains twice.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -35681,7 +35668,25 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Let six dead ships go into a live one and 108 Scrap drops into your purse on the hit.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "You have five on the Rope and the Reaver is right there. Let go and it is worth 75. But a sixth wreck is drifting just behind him, and six is worth 108. You go round once more, with your hull at a third. That lap is the game.",
+        "sparks": [
+          "Kiln does the sum for you, once in a run: the first time six hang on the Rope for two seconds, she says \"That is a hundred and eight, if you let go of it.\" Use _say in src/systems/survivalAnnounce.js, as _onHaulBurst there does. Madame Kiln sounds like a woman watching a till.",
+          "The Scrap leaves from the hit, not from the purse: killRewardOrigin gives the existing bits of light a place to start, so six ships' worth of them come streaming back to your ship across the room while the wrecks are still spinning."
+        ],
+        "technique": [
+          "Squares are what make waiting worth it: six pays four times what three pays. Do not smooth it, cap it or turn it into steps.",
+          "haul.js says what happened, survivalRewards.js decides the money, and runSession.award() is the only thing that writes the purse. Keep those three apart."
+        ],
+        "bar": "Good: a player who never read the rule starts taking one more lap by round four. Generic: a +108 floating over the wreck.",
+        "traps": [
+          "The event haul:landed already exists and means something else. Yours is haul:paid. Never reuse or rename the old one.",
+          "A wreck carries an id and a generation. Ids come back for new bodies, so compare both.",
+          "Pay after haul:burst is sent, never before: the word on the wall listens to it."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-HAUL-PILES-IN",
@@ -35709,6 +35714,8 @@
         "src/data/haul.js",
         "src/combat/haulState.js",
         "src/systems/collisionConsequences.js",
+        "src/render/vfx/handlers/worldHandlers.js",
+        "src/render/vfx.js",
         "test/haul-piles-in.test.mjs"
       ],
       "tests": [
@@ -35716,8 +35723,8 @@
         "test/main-event-maw.test.mjs"
       ],
       "player": "Let eight ships go into a boss and they slam into it one after the other, bang bang bang, and each one takes a bite.",
-      "design": "The wrecks drive in one at a time, 3 ticks apart, each paying a fixed bite. src/systems/haul.js owns the pile. src/systems/collisionConsequences.js owns the damage.\n1. src/data/haul.js, add to HAUL: pileEveryTicks 3, pileBossShare 0.04, pileBossMost 0.30, pileSpeed 220, pileQuietTicks 60.\n2. src/systems/haul.js. When the flying haul bursts with reason \"boss\" or \"ship\" (a living ship too heavy for it), do not let every ship go at once. Emit haul:burst as today, once, at the contact, so the word, the light and the 60 ms hold come on the hit. Then set this._pile = { targetId, targetGen, onBoss, order, total, done: 0, paid: 0, strength, speed }: order is the ships aboard, nearest to the target first (ties: lowest id), sorted once; strength is haulStrength of the haul let go; speed is the closing speed of the contact. The haul stays in state.haulFlying until the last ship is gone, and nothing else can burst it meanwhile (not the glass, not the clock).\n3. The first ship goes in the same update as the burst, then one every 3 ticks. It leaves through _letShipGo at max(220, speed) WU/s straight at the target's centre, and stampPlayerThrow marks it. In that same tick route its damage (step 4) and emit haul:slam { index, count, x, z, last }: index counts from 1, count is the total, x and z are the point on the target's edge facing that ship. After the last one the core gets its own body and mass back and state.haulFlying is empty, as at the end of any burst. The bite lands when the ship is driven in, never on a later contact, so it cannot miss.\n4. src/systems/collisionConsequences.js, a method routeHaulSlam(target, amount, tick) that returns this._routePilotCollisionKill(target, this.state.playerId, \"haul_slam\", tick, amount). That call takes its own cap as its last argument, so PILOT_BOSS_STRUCTURAL_CHUNK (250) stays what it is for every other hit. Return without calling it when amount is under 1: a cap of 0 there means \"kill outright\". haul.js reaches it with this.registry.get(\"collisionConsequences\").\n5. How much. full = the target's hullMax + armorMax + shieldMax. On a boss each ship pays Math.round(0.04 * full), and the whole release never pays more than 0.30 * full: seven ships pay 4 percent, the eighth pays the last 2, any after that fly in and route no damage. On a ship too heavy to break, the haul pays its share of the weight: Math.round(full * strength / target mass), split evenly over the ships, the last one paying the remainder. A crate and three Wasps (72) take half of a Bruiser (150); a second haul finishes it.\n6. No double payment. src/combat/haulState.js: notePile(state, body, targetId, until) and, inside haulNoHurt(state, a, b), true when one body carries such a note for the other and the tick is not past it. haul.js notes every ship of the pile and the core for the target, 60 ticks from the burst. Against everybody else those ships hurt as any burst does.\n7. The end of a pile. When the target dies or leaves, the ships still aboard leave at once the ordinary way (along their seats, burst speed), with no more haul:slam. The same when a second haul is let go. When the run ends or the room changes they are dropped, as any haul.\n8. The Maw will feed by its own rule. When target.data.hullPartEnd is a finite number (only SIM-MAW-THIRDS writes it, on the Swarm Maw) do none of this: a shut jaw gets the ordinary burst. Until that job lands, the Maw is piled into like any other boss.\n9. Swarm only: outside a Swarm run a boss gets the ordinary burst. The Corsair Wing's ships are ordinary ships here: haulObstacle already answers null for them, so they are broken, not piled into.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/haul.js,src/data/haul.js,src/combat/haulState.js,src/systems/collisionConsequences.js,test/haul-piles-in.test.mjs -- node --test test/haul-piles-in.test.mjs test/haul.test.mjs test/haul-pays.test.mjs test/ovh-01c1-body-effects.test.mjs test/main-event-maw.test.mjs\ntest/haul-piles-in.test.mjs: hauls made by real breaks in the Foundry harness, let go with F at a boss body built the way test/ovh-01c1-body-effects.test.mjs builds one. Eight aboard give one haul:burst with onBoss true, then eight haul:slam, index 1 to 8, 3 ticks apart, last true once; the boss loses 7 bites of 4 percent and one of 2, 30 percent in all, within one point of rounding; ten more ticks of the wrecks rolling against it cost it nothing. routeHaulSlam with amount 0 leaves it as it was. Three aboard cost it 12 percent. The pay is one run:awarded. Let go at a Bruiser (150) with a crate and three Wasps: it keeps about half its life, and the second time it dies as the pilot's kill. A target that dies on the second ship: the rest fly on, no third haul:slam. The same boss with a number in data.hullPartEnd: one ordinary burst and no haul:slam.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records.",
+      "design": "The wrecks drive in one at a time, 3 ticks apart, and each one takes a fixed bite. src/systems/haul.js owns the pile. src/systems/collisionConsequences.js owns the damage. Swarm only: elsewhere a boss gets the ordinary burst.\n1. src/data/haul.js, in HAUL: pileEveryTicks 3, pileBossShare 0.04, pileBossMost 0.30, pileSpeed 220, pileQuietTicks 60.\n2. src/systems/haul.js, _burst(). When the reason is 'boss' or 'ship' (a living ship too heavy to break), do not let every ship go at once. Send haul:burst as today, once, at the contact, so the word, the light and the held moment come on the hit. Then keep this._pile = { targetId, targetGen, onBoss, order, total, done: 0, paid: 0, strength, speed }. order is the ships aboard, nearest to the target first (ties: lowest id), sorted once. strength is haulStrengthNow for the haul let go. speed is the closing speed of the contact. The haul stays in state.haulFlying until the last ship is gone, and nothing else may burst it meanwhile: not the glass, not the clock, not _bestHere. A haul made on a Gravity Core uses the same pile: it only ever bursts on a real hit.\n3. The first ship goes in that same update, then one every 3 ticks. It leaves through _letShipGo at max(220, speed) WU/s straight at the target's centre, and _throw marks it as the pilot's. In that same tick route its bite (step 4) and send haul:slam { index, count, x, z, last }: index counts from 1, x and z are the point on the target's edge facing that ship. After the last one the core gets its own body and mass back and state.haulFlying is empty. The bite lands when the ship is driven in, never on a later contact, so it cannot miss.\n4. src/systems/collisionConsequences.js, routeHaulSlam(target, amount, tick) returns this._routePilotCollisionKill(target, this.state.playerId, 'haul_slam', tick, amount). The last argument is this call's own cap, so PILOT_BOSS_STRUCTURAL_CHUNK stays what it is for every other hit. Return without calling when amount is under 1: a cap of 0 there means \"kill outright\". haul.js reaches it with this.ctx.registry.get('collisionConsequences').\n5. How much. full = hullMax + armorMax + shieldMax of the target. On a boss each ship bites Math.round(0.04 * full), and one release never takes more than 0.30 * full: seven ships bite 4 percent, the eighth takes the last 2, any after that fly in and take nothing. On a ship too heavy to break, the haul takes its share of the weight: Math.round(full * strength / target mass), split evenly, the last one taking the remainder.\n6. No double damage. src/combat/haulState.js: notePile(state, body, targetId, until), and haulNoHurt returns true when one body carries such a note for the other and the tick is not past it. Note every ship of the pile and the core for the target, 60 ticks from the burst.\n7. When the target dies or leaves, the ships still aboard leave at once the ordinary way, with no more haul:slam. The same when a second haul is let go. When the run ends or the room changes they are put down, as any haul.\n8. When target.data.hullPartEnd is a finite number (only SIM-MAW-THIRDS writes it) do none of this: a shut jaw gets the ordinary burst.",
+      "check": "npm test -- test/haul-piles-in.test.mjs test/haul.test.mjs test/haul-pays.test.mjs test/gravity-haul.test.mjs test/ovh-01c1-body-effects.test.mjs test/main-event-maw.test.mjs\ntest/haul-piles-in.test.mjs: hauls made by real breaks in the Foundry harness, let go with F at a boss built the way test/ovh-01c1-body-effects.test.mjs builds one. Eight aboard: one haul:burst with onBoss true, then eight haul:slam, index 1 to 8, 3 ticks apart, last true once; the boss loses 30 percent in all, within one point; ten more ticks of wrecks rolling against it cost it nothing. routeHaulSlam with amount 0 leaves it as it was. Three aboard cost it 12 percent. The pay is one run:awarded. A target that dies on the second ship gets no third haul:slam and the rest fly on.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -35727,7 +35734,27 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Let eight ships go into a boss and they slam into it one after the other, bang bang bang, and each one takes a bite.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The boss fills half the glass. You swing once, twice, and open your hand. The world holds its breath for a blink on the first hit. Then the rest arrive, each one a beat behind the last, each one shoving the giant a little further round: bang, bang, bang, bang. A man would flinch at every one. So does the boss.",
+        "sparks": [
+          "It is a drum roll you wrote yourself. Three ships is a knock on the door, eight is a whole bar, and you will catch yourself waiting for eight just to hear it.",
+          "Each wreck leaves a dent where it went in. state.render.bodyImpactCompression.record(targetId, 'rammed', hit, state, still, pos) already folds a hull for a ram (presentRam in src/render/vfx/shipTrickVfx.js shows the call). Eight slams along one flank leave a row of eight buckled plates, and the boss wears them for a moment.",
+          "The last one lands hardest to the eye: last is true, so give that one alone the bigger spray of plating."
+        ],
+        "technique": [
+          "The rhythm is the feature. 3 ticks is 50 ms: slow enough to hear each one, fast enough to be one blow. Do not spread it evenly over a fixed time, or eight would sound like three.",
+          "For the picture, add a haul:slam handler in src/render/vfx/handlers/worldHandlers.js and subscribe it in src/render/vfx.js beside haul:grew. Use spawnImpactSparks and the solids.spawnPlating call from presentRam, thrown back along the way the wreck came. No flash sprite wider than 30: at 6 and up the flash becomes a round spark sheet and reads as a drawn ring.",
+          "Direction of the spray matters more than size. Metal leaves the far side of a real hit in a fan, not in a circle."
+        ],
+        "bar": "Good: with the sound off you can still count the hits. Generic: one big explosion with a damage number.",
+        "traps": [
+          "A structural cap of 0 means \"kill outright\" in _routePilotCollisionKill. Guard it.",
+          "The pile must survive _fly(): every early burst test there has to step aside while this._pile is set.",
+          "Do not pause the world again on slams 2 to 8. One held moment, on the first hit."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-ENEMIES-CONTEST-THE-HAUL",
@@ -35819,9 +35846,9 @@
         "test/run-session-fork.test.mjs",
         "test/crucible-announce.test.mjs"
       ],
-      "player": "After the first boss Kiln tells you the Rope holds ten, and one day you swing twelve and the wall says ACT OF GOD.",
-      "design": "The Rope starts at 8 ships. Each boss beaten this run adds 2. Each rank of the card Long Reel adds 2. Never above 20.\n1. src/systems/runSession.js, _onBossDown(payload). It returns early for every boss but the first. Before that return, in a live Swarm run whose round is the one the payload names, write that round number into run.telemetry.bossesDown (an array of round numbers, each once), using forkRun(run, \"telemetry\") and this._commitRun(next, \"run:bossBeaten\", { count: the new length }, [\"telemetry\"]) as the other writers in this file do. runSession is its only writer. Telemetry is copied whole into and out of a resumed run, so nothing else is needed to keep it, and a record without the field reads as no bosses.\n2. src/data/haul.js, haulCap(state): const run = state && state.run; with no run return HAUL.cap; otherwise Math.min(20, HAUL.cap + 2 * bosses + 2 * swarmRunRank(run, SWARM_RANK_LONG_REEL_ID)), where bosses is the length of run.telemetry.bossesDown or 0, and swarmRunRank and the id come from src/data/swarmRanks.js. Add capPerBoss 2, capPerReel 2 and capMost 20 to HAUL and use them. haulCap stays the only reader of HAUL.cap. src/systems/haul.js already calls it for every wreck, so a new cap works at once and a haul already up keeps what it holds.\n3. src/systems/survivalAnnounce.js: this._ropeHolds, null in _reset. In _onWaveStarted, when it is null, set it to haulCap(this.state) and say nothing. On run:waveCleared, and on run:pilotCardChosen (a new subscription in init, kept in this._unsubs like the rest), when this._ropeHolds is not null and haulCap(this.state) is greater than it: store it and this._say(\"objective\", \"kiln.rope.holds\", `The Rope holds ${cap} now.`, 6, { force: true }). Say it in the handler: this system's update() does not run in the live game. A boss and a rank taken in one breath give two lines, one after the other, each with its own number.\n4. ACT OF GOD needs twelve aboard: two bosses, or one boss and a rank of Long Reel. The word and its sound are already built for any count. Change nothing in the HUD.\nDo not change the felt weight, the seats or the burst: they take any count up to 20.\nSIM-HAUL-LONG-ARM gives a haul of more than eight a longer swing; do not start on it here.",
-      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/haul.js,src/systems/runSession.js,src/systems/survivalAnnounce.js,test/haul-grows.test.mjs -- node --test test/haul-grows.test.mjs test/haul.test.mjs test/swarm-boss-legendary-carried.test.mjs test/run-session-fork.test.mjs test/crucible-announce.test.mjs\ntest/haul-grows.test.mjs: a real swarm:bossDown for the live round makes the cap 10, and a second one for the same round leaves it at 10; a bossDown that names another round changes nothing; the first boss still gives its legendary. Two ranks of Long Reel dealt through choosePilotCard make it 14; six bosses and two ranks give 20, never more. In the Foundry harness, after one boss, a tenth wreck sticks and an eleventh does not. The line \"The Rope holds 10 now.\" is said once, at the round's end, never in the first round and never twice for one number. A run saved with a boss beaten and resumed has a cap of 10 and says nothing on its first round. Without a run the cap is 8.\nnpm run -s check:sim:quick. Name every moved replay; the lead re-records. Only recorded flights past the first boss may move.",
+      "player": "After the first boss Kiln tells you the Rope holds ten. One day you swing twelve and the wall says ACT OF GOD.",
+      "design": "The Rope carries 8 dead ships. Each boss beaten in this run adds 2. Each rank of the card Long Reel adds 2. Never above 20.\nPART ONE, the number (a small, literal job):\n1. src/data/haul.js, in HAUL: capPerBoss: 2, capPerReel: 2, capMost: 20.\n2. The same file, haulCap(state): const run = state && state.run; if (!run) return HAUL.cap; then return Math.min(HAUL.capMost, HAUL.cap + HAUL.capPerBoss * bosses + HAUL.capPerReel * swarmRunRank(run, SWARM_RANK_LONG_REEL_ID)). bosses is run.telemetry?.bossesDown?.length || 0. swarmRunRank and the id come from src/data/swarmRanks.js. haulCap stays the only reader of HAUL.cap. src/systems/haul.js calls it for every wreck, so a new number works at once, and a haul already up keeps what it holds.\nPART TWO, who counts the bosses:\n3. src/systems/runSession.js, _onBossDown(payload). Its first line returns for every boss but the first. Before that line, in a live Swarm run whose wave equals payload.wave, add that wave once to run.telemetry.bossesDown, a plain array of round numbers, through forkRun(run, 'telemetry') and this._commitRun(next, 'run:bossBeaten', { count: the new length }, ['telemetry']), as the other writers in the file do. Telemetry is copied whole into a resumed run. A record without the field reads as no bosses.\nPART THREE, the line:\n4. src/systems/survivalAnnounce.js: this._ropeHolds, null in _reset. In _onWaveStarted, when it is null, set it to haulCap(this.state) and say nothing. On run:waveCleared and on run:pilotCardChosen (a new subscription kept in this._unsubs), when it is not null and haulCap(this.state) is greater: store it and this._say('objective', 'kiln.rope.holds', 'The Rope holds ' + cap + ' now.', 6, { force: true }). Say it in the handler: this system's update() does not run in the live game.\nDo not change the felt weight, the seats, the burst or the HUD. SIM-HAUL-LONG-ARM gives the big ones a longer swing.",
+      "check": "npm test -- test/haul-grows.test.mjs test/haul.test.mjs test/swarm-boss-legendary-carried.test.mjs test/run-session-fork.test.mjs test/crucible-announce.test.mjs\ntest/haul-grows.test.mjs: a real swarm:bossDown for the live round makes the cap 10; a second for the same round leaves it at 10; one that names another round changes nothing; the first boss still gives its legendary. Two ranks of Long Reel make it 14. Six bosses and two ranks give 20. In the Foundry harness, after one boss, a tenth wreck sticks and an eleventh does not. The line is said once at the round's end, never in the first round. A run saved with a boss beaten and resumed has a cap of 10 and says nothing. Without a run the cap is 8.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do. Only flights past the first boss may move.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
@@ -35831,7 +35858,25 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "After the first boss Kiln tells you the Rope holds ten, and one day you swing twelve and the wall says ACT OF GOD.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "craft": {
+        "moment": "The Maw is scrap. In the quiet, Kiln says, flat as a receipt: \"The Rope holds ten now.\" She does not congratulate you. Next round you reach eight, where the Rope has always stopped taking them, and the ninth one sticks. You laugh out loud and go looking for the tenth.",
+        "sparks": [
+          "You do not get a bigger number from a menu. You get it because you killed something enormous, and you find out by doing the thing that used to fail.",
+          "ACT OF GOD needs twelve, so nobody can see the word on a first run until two bosses are dead. It is already built and waiting behind this row. Leave it a secret: no hint, no achievement text that names it."
+        ],
+        "technique": [
+          "Work in the order of the parts and run the haul test after each one. Part one alone already makes Long Reel worth taking.",
+          "forkRun makes a copy of one branch of the run, you change the copy, and _commitRun puts it in place. Never write into state.run directly: a resumed run would lose it."
+        ],
+        "bar": "Good: ten ships on the Rope look and feel like a different toy from eight. Generic: +2 capacity on a card.",
+        "traps": [
+          "_onBossDown returns on its first line for boss two and later. Code placed after it never runs.",
+          "Two lines are right when a boss and a rank come in one breath. Do not merge them.",
+          "Importing swarmRanks.js into haul.js must not make a circle. If check-arch complains, pass the rank in from haulCap's caller instead of moving files."
+        ],
+        "level": "strong"
+      }
     },
     {
       "id": "SIM-HAUL-OLD-CARDS",
@@ -39167,12 +39212,12 @@
     {
       "id": "SIM-HAUL-RETENTION",
       "board": "engine",
-      "title": "Let a heavier throw plow further into the same formation",
+      "title": "A heavier throw plows further into the same pack",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 12,
+      "priority": 8,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -39180,10 +39225,7 @@
       "serialOn": [
         "replays"
       ],
-      "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
-        "SIM-HAUL-LET-GO"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/haul.js",
         "src/combat/haulState.js",
@@ -39191,18 +39233,38 @@
         "test/haul.test.mjs"
       ],
       "tests": [
-        "test/haul.test.mjs"
+        "test/haul.test.mjs",
+        "test/gravity-haul.test.mjs",
+        "test/haul-adventure.test.mjs"
       ],
-      "player": "I saw a gap for three wrecks. With twelve aboard I can take the whole line.",
-      "design": "ROPE-11. After the first feel decision, keep HAUL.carrySpeed on the line. For a released haul after a successful break retain max(0.85, M / (M + m)) of pre-hit speed. M is actual hauled mass including the core before the impact. m is the real victim mass. Recompute at the next contact. Keep impulse direction, break eligibility, attribution and the single ROPE-14 burst intact. A wall still stops it.",
-      "check": "In the Foundry throw three and twelve into the same rank at the same input speed. The larger one reaches deeper without skipping collisions or making a second burst. Repeat on the line to show the 0.85 case and against a wall to show the limit.",
+      "player": "A light throw breaks a few ships and tires. Let go of a full Rope and it goes through the whole rank, and you were the one who chose to wait.",
+      "design": "Today a haul keeps 85% of its speed each time it breaks a ship, whatever it weighs. On the Rope that stays. Once it is let go, its weight decides.\n1. src/data/haul.js, under haulBreaks, add:\nexport function haulCarry(mass, victimMass) { return Math.max(HAUL.carrySpeed, mass / (mass + victimMass)); }\nwith one comment line: \"The share of its speed a haul in the air keeps when it breaks a ship: what a heavy thing keeps when it picks up a light one. Pure.\"\n2. src/systems/collisionConsequences.js, method _haulBreak, the line this._carryHaul(other, before, haul.burns ? 1 : HAUL.carrySpeed, tick). The third argument becomes: haul.burns ? 1 : haul.held ? HAUL.carrySpeed : haulCarry(other.physicsBody?.mass || other.mass, target.mass). Import haulCarry beside haulBreaks.\n3. Change nothing else. In the air the body already weighs the core and every ship aboard (_weigh in src/systems/haul.js), so the mass is right as it stands. Walls, bosses and ships too heavy to break still burst it.",
+      "check": "npm test -- test/haul.test.mjs test/gravity-haul.test.mjs test/haul-adventure.test.mjs\nAdd to test/haul.test.mjs: haulCarry(40, 16) is 0.85, haulCarry(152, 16) is 0.905 to three places. Then, in that file's Foundry harness, the same crate with one Wasp and with seven Wasps aboard, let go at the same speed into five Wasps in a line: after the fifth break the heavy one is faster than the light one, and there is one haul:burst each.\nnpm run -s check:sim:quick, and name every replay that moved in the receipt. The lead re-records; you never do.",
       "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:SIM-HAUL-RETENTION"
       ],
       "leadNotes": [],
-      "outcome": "I saw a gap for three wrecks. With twelve aboard I can take the whole line."
+      "outcome": "I saw a gap for three wrecks. With twelve aboard I can take the whole line.",
+      "craft": {
+        "moment": "Five Wasps come in line abreast. You have two dead ones on the Rope and could let go now. You take one more lap, pick up two more, and then open your hand. The lump does not bounce off the first ship. It walks through all five without changing its mind, and the gap it leaves is exactly the width of what you threw.",
+        "sparks": [
+          "Greed gets a shape you can learn without a word: one more lap is one more ship deep.",
+          "A bare boulder thrown in Adventure obeys the same line, so a 300 tonne rock goes through a pirate wing like a train. Nobody has to be told."
+        ],
+        "technique": [
+          "Two things that stick together after a hit keep M / (M + m) of the speed. That is the whole idea. A crate and seven Wasps weigh about 152, so they keep 0.905 a ship: after five ships 61% of the speed, against 44% at 0.85.",
+          "haul.held is true on the Rope and false in the air. It is already in the object that _haulBreak reads."
+        ],
+        "bar": "Good: you can see the difference between three aboard and eight aboard without counting. Generic: everything you throw feels the same and only the explosion is bigger.",
+        "traps": [
+          "Do not use 0.85 as a maximum. It is the least it keeps.",
+          "Do not read target.physicsBody.mass: a dying ship may have lost it. target.mass is the number the break rule uses.",
+          "Do not touch spendPloughCarry or the burst."
+        ],
+        "level": "any"
+      }
     },
     {"id":"PLAY-INDEPENDENT-AIM","title":"Fly out of trouble while firing back over the tow","domain":"PLAY","fullRowAt":"c0196beddb"},
     {"id":"FX-ALIEN-SIGHT","title":"One alien hand in the sight, the mark and the glass line","domain":"FX","closed":"Cut on 23 December 2026 (whole-game review by both directors): the living pointer owns this design and has landed.","fullRowAt":"c0196beddb"},
@@ -39246,7 +39308,8 @@
         "FND:SIM-ADVENTURE-HEIGHT"
       ],
       "leadNotes": [],
-      "outcome": "I can get above a crossing in open space, pass beneath a deck and return overhead without being pulled through it."
+      "outcome": "I can get above a crossing in open space, pass beneath a deck and return overhead without being pulled through it.",
+      "closed": "Cut on 1 January 2027: done. Chase holds the height you picked, a save keeps it, and asking for overhead flies the ship back to the shared plane once the way is clear (src/core/flight/chaseFlight.js, surfaceReturn.js, test/chase-flight.test.mjs)."
     },
     {
       "id": "SIM-PLOW-CLEARS-A-LANE",
