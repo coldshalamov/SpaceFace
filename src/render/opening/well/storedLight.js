@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { bakeFoundryLight } from '../../arenaSets/foundryLightBake.js';
 import { mergeStaticChunkGeometries } from '../../arenaSets/staticDeckGeometry.js';
+import { cloneMaterialPreservingShaderHooks } from '../../materialClone.js';
 import { mesh } from './kit.js';
 
 // Bake only the stationary castings. Use the second UV set for irradiance
@@ -44,7 +45,7 @@ export function storeLight(root, k, batches) {
   const lit = [];
   for (const [source, pieces] of chunks) {
     const g = mergeStaticChunkGeometries(pieces, true);
-    const mat = source.clone();
+    const mat = cloneMaterialPreservingShaderHooks(source);
     mat.vertexColors = true;
     const part = mesh(root, g, mat);
     // Keep the index spans of individual castings in the shared draw.

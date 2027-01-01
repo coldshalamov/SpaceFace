@@ -7,6 +7,7 @@ import { at, loadKit } from './kit.js';
 import { chamber } from './chamber.js';
 import { roomStage } from './stage.js';
 import { followDrawer } from './camera.js';
+import { mill } from './mill.js';
 import { actors } from './actors.js';
 
 export async function createWellView(site, canvas, flight) {
@@ -23,9 +24,10 @@ export async function createWellView(site, canvas, flight) {
   camera.rotation.x = -Math.PI / 2;
   const inbound = site.beat.inbound && await (await import('../cabinet/morning.js')).morning(scene, camera, kit, site, drone);
   const well = !inbound && !site.hall && at(scene, new T.Group());
-  const lights = well && chamber(well, kit, site);
+  const iron = well ? await mill(kit) : kit;
+  const lights = well && chamber(well, iron, site);
   const hall = !inbound && await (await import('../cabinet/out.js')).outbound(scene, kit, site, drone, camera);
-  const play = !inbound && actors(scene, kit, site);
+  const play = !inbound && actors(scene, iron, site);
   const p = site.pilot;
   const chase = !inbound && followDrawer(camera, site);
   function resize() {
@@ -77,6 +79,7 @@ export async function createWellView(site, canvas, flight) {
       if (inbound) inbound.dispose();
       drone.dispose();
       kit.sinter.dispose();
+      kit.steel?.dispose();
       scene.traverse(o => {
         if (o.shadow) resources.add(o.shadow);
         if (o.geometry) resources.add(o.geometry);

@@ -81,13 +81,18 @@ export function works(parent, k) {
     finish(bake = false) {
       fillWindows(parent, fronts, k.people);
       const banks = [];
-      for (const [{ geometry, material }, matrices] of fronts) {
-        const group = at(parent, new T.InstancedMesh(geometry, material, matrices.length));
-        group.receiveShadow = true;
-        group.frustumCulled = false;
-        group.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      function bank({ geometry, material }, count) {
+        const m = at(parent, new T.InstancedMesh(geometry, material, count));
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        return m;
+      }
+      for (const [front, matrices] of fronts) {
+        const group = bank(front, matrices.length);
+        const near = front.near && bank(front.near, matrices.length);
         group.userData.tareParts = matrices;
-        banks.push({ group, matrices });
+        banks.push({ group, near, matrices });
       }
       if (bake) {
         const field = storeLight(parent, k, batches);
@@ -96,13 +101,20 @@ export function works(parent, k) {
           field(site, now);
           if (!camera) return;
           frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-          for (const { group, matrices } of banks) {
+          for (const { group, near, matrices } of banks) {
+            if (near) near.count = 0;
             group.count = 0;
             for (const part of matrices) {
               if (part.gone) { part.slot = -1; continue; }
               sphere.center.setFromMatrixPosition(part.matrix);
-              part.slot = frustum.intersectsSphere(sphere) ? group.count++ : -1;
-              if (part.slot >= 0) group.setMatrixAt(part.slot, part.matrix);
+              part.close = !!near && camera.position.distanceToSquared(sphere.center) < 1600;
+              const draw = part.close ? near : group;
+              part.slot = frustum.intersectsSphere(sphere) ? draw.count++ : -1;
+              if (part.slot >= 0) draw.setMatrixAt(part.slot, part.matrix);
+            }
+            if (near) {
+              near.visible = near.count > 0;
+              if (near.visible) near.instanceMatrix.needsUpdate = true;
             }
             group.visible = group.count > 0;
             group.instanceMatrix.needsUpdate = true;

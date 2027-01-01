@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { rooms } from '../src/features/tare/rooms.js';
 import { followDrawer } from '../src/render/opening/well/camera.js';
+import { works } from '../src/render/opening/well/works.js';
+import { fallingIron } from '../src/render/opening/well/fallingIron.js';
 import { sill } from '../src/render/opening/well/sill.js';
 import { roomLamp } from '../src/render/opening/well/carriers.js';
 import { stone } from '../src/render/opening/well/galleries.js';
@@ -127,4 +129,32 @@ test('the entry curtain parts around the bell and stays pinned at the lintel', (
   assert.ok(top.distanceTo(pos(90)) < .01);
   assert.ok(pos(104).x > end.x + 4 && pos(104).z < end.z - 5);
   assert.equal(links.count, 195);
+});
+
+test('a torn door stays gone through the forty metre detail switch', () => {
+  const root = new T.Group();
+  const material = new T.MeshStandardMaterial();
+  const front = { geometry: new T.BoxGeometry(), material, near: { geometry: new T.BoxGeometry(), material } };
+  const k = { lamps: [], feet: [] };
+  const w = works(root, k);
+  w.fitting('cell/3/door');
+  w.cell(front, 0, 0, 0, 1, 1);
+  const field = w.finish(true);
+  const t = { at: null };
+  const site = { state: { entities: new Map() }, well: { yielding: [], breakage: { pieces: [] },
+    mounts: new Map([['cell/3', t]]) } };
+  const fall = fallingIron(root, k, site);
+  const camera = new T.PerspectiveCamera(50, 1, 1, 120);
+  const counts = z => {
+    camera.position.z = z;
+    camera.updateMatrixWorld();
+    field(site, 1, camera);
+    return root.children.map(m => m.count);
+  };
+  assert.deepEqual(counts(41), [1, 0]);
+  assert.deepEqual(counts(39), [0, 1]);
+  site.well.yielding.push(t);
+  fall(1);
+  assert.deepEqual(counts(39), [0, 0]);
+  assert.deepEqual(counts(41), [0, 0]);
 });
