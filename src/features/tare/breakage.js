@@ -164,6 +164,7 @@ export function createBreakage(random, loose = () => {}) {
       if (v < 1) return 0;
       let broke = 0;
       for (const t of around(b.pos.x, y, b.pos.z, b.radius)) {
+        if (t.acceptsImpact && !t.acceptsImpact(b)) continue;
         if (Math.abs(t.y - y) > t.hy + b.radius * 0.8) continue;
         const qx = Math.max(t.x - t.hx, Math.min(t.x + t.hx, b.pos.x)), qz = Math.max(t.z - t.hz, Math.min(t.z + t.hz, b.pos.z));
         let nx = b.pos.x - qx, nz = b.pos.z - qz;
@@ -209,6 +210,7 @@ export function createBreakage(random, loose = () => {}) {
         // One look every fourth tick each: what is it falling onto?
         if ((i + tick) % 4 || p.mass < 1 || p.age < 0.25) continue;
         for (const t of around(p.x, p.y, p.z, 1.2)) {
+          if (t.acceptsImpact && !t.acceptsImpact(p)) continue;
           if (t.id === p.of || Math.abs(p.y - t.y) > t.hy + 1 || p.x < t.x - t.hx - 1 || p.x > t.x + t.hx + 1 || p.z < t.z - t.hz - 1 || p.z > t.z + t.hz + 1) continue;
           const v = { x: p.vx, y: p.vy, z: p.vz };
           hurt(t, 0.5 * p.mass * (v.x * v.x + v.y * v.y + v.z * v.z), p, v);

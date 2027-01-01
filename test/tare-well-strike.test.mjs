@@ -80,6 +80,21 @@ test('all two hundred people are freed once and the wreck stops at the cap', () 
   assert.equal(pilot.hull, 20);
 });
 
+test('patrol traffic cannot tip the ladle but a thrown guard can', () => {
+  const { site } = fake();
+  const leg = site.well.mounts.get('leg/15');
+  const guard = body(site, 'guard', leg.x, -leg.z, 12, 9);
+  drive(guard, 100, 0);
+  wellStrike(site, guard);
+  step(site, 90);
+  assert.equal(leg.at, null);
+  assert.ok(!site.craneDown);
+  guard.thrown = true;
+  wellStrike(site, guard);
+  step(site, 90);
+  assert.ok(site.craneDown);
+});
+
 test('the pot hangs from its own leg and the exposed hot channel answers a falling tub', () => {
   for (const id of [15, 35]) {
     const { site } = fake();

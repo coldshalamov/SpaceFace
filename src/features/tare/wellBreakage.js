@@ -43,7 +43,12 @@ export function buildWellBreakage(site) {
   });
   h.gallows = mount('carrier', { make: 'bay', x: 110, y: 13, z: -250, half: [12, 4, 5], delay: .18 });
   // Only the south-east leg carries the pot. The other three carry track.
-  w.holds(h.mounts.get('leg/15'), h.gallows);
+  const foot = h.mounts.get('leg/15');
+  // The carrying frame is braced against patrol traffic and falling scrap.
+  // A direct shot, the bell or a load the pilot set moving can tear it down.
+  foot.acceptsImpact = h.gallows.acceptsImpact = b =>
+    b.bell || b.thrown || b.pushedByPilot || (b.pos && site.held(b));
+  w.holds(foot, h.gallows);
   for (const side of [-1, 1]) mount('crossing/' + side, {
     make: 'girder', x: side * 62, y: -10, z: -451, half: [31, 4, 6], delay: .32,
   });
@@ -63,7 +68,7 @@ export function wellStrike(site, b) {
   if (b.pos.y + b.radius < -50) return;
   const bell = b === site.pilot;
   // Only the bell's reach changes. Keep the hull radius for flight and Rope.
-  const striker = bell ? { pos: b.pos, vel: b.vel, mass: b.mass, radius: 13 } : b;
+  const striker = bell ? { bell: true, pos: b.pos, vel: b.vel, mass: b.mass, radius: 13 } : b;
   const first = w.events.length;
   w.strike(striker, bell ? (_, x, z) => push(b, x, z) : push, b.pos.y || 0);
   if (b.kind !== 'head' || w.events.length === first) return;
@@ -119,7 +124,9 @@ export function scatterTubs(site) {
       if (b.kind === 'tub' && b.id < tub.id && !site.held(b)) continue;
       const reach = b.radius + tub.radius;
       if (Math.abs(b.pos.x - tub.pos.x) > reach || Math.abs(b.pos.z - tub.pos.z) > reach) continue;
-      impact(b, tub);
+      if (!impact(b, tub)) continue;
+      if (b === site.pilot || b.thrown || b.pushedByPilot || site.held(b)) tub.pushedByPilot = true;
+      if (b.kind === 'tub' && (tub.thrown || tub.pushedByPilot)) b.pushedByPilot = true;
     }
   }
 }
