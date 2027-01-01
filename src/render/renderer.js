@@ -31,7 +31,7 @@ import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPl
 import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInput } from '../core/bootScheduler.js';
-import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
+import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher, promoteAfterPresent,
   yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
 import { ceresWorkfleetRole } from './ceresWorkfleetVisuals.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
@@ -20726,7 +20726,7 @@ export const render = {
         || task.world !== world || task.sector !== sector || task.entry !== entry || task.state !== state || task.load !== load) {
       task = this._flightMaintenance = { admission, scene, world, sector, entry, state, load,
         checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
-      task.options = { signal: load.signal, maxWaitMs: 48, priority: 0 };
+      task.options = { signal: load.signal, maxWaitMs: 48, priority: 0, key: task };
       task.request = createAfterPresentDispatcher(() => {
         if (this._flightMaintenance !== task || this.state !== state || state.mode !== 'flight'
             || this.scene !== scene || this._presentationWorld !== world || this._contextLost
@@ -20783,7 +20783,8 @@ export const render = {
     const starved = building && now - task.checkedAt >= 500;
     task.options.priority = starved ? 3 : building ? 2 : 0;
     task.options.reserved = starved;
-    task.request();
+    // A turn asked for before the build was late is already in line, behind every older decode.
+    if (!task.request() && starved) promoteAfterPresent(task, 3, true);
   },
 
   /** The world is in presented flight (first playable frame reached). */

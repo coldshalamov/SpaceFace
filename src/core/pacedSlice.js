@@ -229,11 +229,13 @@ export function createAfterPresentDispatcher(run, options = {}) {
 
 // A joining visible consumer can move a queued decode to the front of
 // its new class. Equal or lower priority joins preserve the creator's place.
-export function promoteAfterPresent(key, priority) {
+// `reserve` also gives a job that was queued without one a reserved turn.
+export function promoteAfterPresent(key, priority, reserve = false) {
   if (!key) return false;
   const index = pending.findIndex(task => task.key === key);
   if (index < 0) return false;
   const task = pending[index];
+  if (reserve) task.reserved = true;
   if (priority > task.priority) {
     task.priority = priority;
     task.due = Math.min(task.due, paceNow() + STALLED_FRAME_MS);

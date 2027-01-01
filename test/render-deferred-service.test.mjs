@@ -56,7 +56,8 @@ test('current draws coalesce admission work and classify the latest state betwee
   assert.notEqual(owner._flightMaintenance.checkedAt, checkedAt, 'urgent work requests the next gap without a duplicate job');
 });
 
-test('a ship waiting for its model keeps getting a turn when every frame is slow and decodes never stop', async t => {
+for (const queued of ['late', 'early, behind a line of older decodes'])
+test(`a ship waiting for its model keeps getting a turn when every frame is slow and decodes never stop: asked for ${queued}`, async t => {
   const { owner, state, request } = fixture(t);
   let now = 1000;
   t.mock.method(performance, 'now', () => now);
@@ -66,6 +67,10 @@ test('a ship waiting for its model keeps getting a turn when every frame is slow
     .then(() => { if (!stop.signal.aborted) recur(options); });
   for (let i = 0; i < 3; i++) recur({ reserved: true, priority: 2, maxWaitMs: 48, estimateMs: 2 });
   recur({ required: true, estimateMs: 2 });
+  if (queued !== 'late') {
+    for (let i = 0; i < 16; i++) afterPresent({ reserved: true, estimateMs: 2, signal: stop.signal, run: () => { now += 60; } });
+    request(); // an ordinary poll, with no ship waiting yet
+  }
   const turns = [];
   let checkedAt = null;
   for (let frame = 0; frame < 28; frame++) {
