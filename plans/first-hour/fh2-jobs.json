@@ -3512,7 +3512,8 @@
       "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Where the brief disagrees with that section's glossary or rules, the section wins.",
       "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit O1: every yard quote today shows in the Shipworks registry lens (src/ui/blackFlagRegistry.js, mounted at shipworks.js:1005), not the commodity market; the director asked for the market screen, so the comparison goes there and selling stays in Shipworks. Consider moving it to the registry lens instead."
     ],
-    "outcome": "Compare clean title money against fast fence money at dock"
+    "outcome": "Compare clean title money against fast fence money at dock",
+    "closed": "Cut 1 January 2027: a price table on a menu, seen only in a Black Flag game with a second hull berthed. The haul sale says the same thing out loud."
   },
   {
     "id": "fh2-homestead-overboring-fracture-drops-machine",
@@ -15750,7 +15751,8 @@
         "DIRECT-TEN-MOMENTS (2026-12-20): one of the ten moments; read plans/first-hour/briefs/dir.ten-moments.md for the minute, the picture and the line."
       ],
       "outcome": "In the first hour the Helios bar's first rumour sends the pilot to Morrowglass in Vesta Forge with a reason to go below.",
-      "brief": "plans/first-hour/briefs/dir.ten-moments.md"
+      "brief": "plans/first-hour/briefs/dir.ten-moments.md",
+      "supersededBy": "CONTENT-UNDERDECK-JOB"
     },
     {
       "id": "FX-BELOW-THE-LANE",
@@ -23574,7 +23576,7 @@
     {
       "id": "CONTENT-NEREID-JOBS",
       "board": "design",
-      "title": "The Calving and Cold Run on the Nereid board",
+      "title": "Nereid board job: the Cold Run, one great block of ice carried from shade to shade before it melts",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -23601,8 +23603,8 @@
         "test/cinder-desk-ui.test.mjs",
         "test/w534-books-3-4.test.mjs"
       ],
-      "player": "Nereid Waystation offers two jobs: herd eight calved blocks into the Ledger's shade before the squeeze field shatters them (overhead), and run one big block shade to shade to the scale against the clock (chase).",
-      "design": "Board jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add these two jobs the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case per job to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nThe Calving (station_nereid, 120 cr per calf): eight blocks (mass 400, radius 18, `data: { tetherable: true, nonHostile: true, shoalIce: true, cutMass: 400, scanLabel: 'CALF' }`) calve off the Matron (-700, -900) one every 11 s, each drifting at 12 wu/s straight toward the squeeze field centre (520, -680) while unroped; a block that comes within 400 wu of that centre is removed with `bus.emit('vfx:burst', { pos, kind: 'impact', source: 'nereid_calving' })` (shape of heistNinthMouthDoor.js:141); a block that sits in any berg's shadow lane within 600 wu of that berg (`inShoalShadow` true and within 600 wu of the berg whose lane it is) for 3 s is safe, stops drifting and is counted. The job settles when every block is safe or shattered. Brief: \"Matron's calving. Eight blocks, one squeeze.\"\nCold Run (station_nereid, 1 cr per mass delivered): a block of 1,400 (radius 26, `data: { tetherable: true, nonHostile: true, shoalIce: true, cutMass: 1400, scanLabel: 'COLD RUN' }`) spawned 200 wu east of the Matron (-500, -900); weigh it on the pad within 150 s. The residents file remembers the block's id and, on `shoal:weighed` with that id, settles the job for `Math.round(mass)` cr; the scale's own half-mass pay still happens, as for any block (do not edit nereidShoal.js). Brief: \"Fourteen hundred at the Matron. Bring me most of it.\"",
+      "player": "Nereid Waystation pays by what is left. Take a 1,400 block of ice on the Rope and race it to the scale, shadow to shadow, while the sun eats it.",
+      "design": "One job only: the sheet once held two, and a quiet sector needs one it could not share with any other.\nBoard jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add this one job the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case for it to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nCold Run (station_nereid, 1 cr per mass delivered): a block of 1,400 (radius 26, `data: { tetherable: true, nonHostile: true, shoalIce: true, cutMass: 1400, scanLabel: 'COLD RUN' }`) spawned 200 wu east of the Matron (-500, -900); weigh it on the pad within 150 s. The residents file remembers the block's id and, on `shoal:weighed` with that id, settles the job for `Math.round(mass)` cr; the scale's own half-mass pay still happens, as for any block (do not edit nereidShoal.js). Brief: \"Fourteen hundred at the Matron. Bring me most of it.\"",
       "check": "node --test test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/nereid-residents.test.mjs (add one case per job: offered at station_nereid, settles on its fact).",
       "deletes": [],
       "firmness": "direct",
@@ -23737,7 +23739,7 @@
     {
       "id": "CONTENT-PALLAS-JOBS",
       "board": "design",
-      "title": "The Auction Floor and The Quiet Bell on the Pallas board",
+      "title": "Drift Market board job: the Auction Floor, nine lots and two greedy tugs",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -23764,8 +23766,8 @@
         "test/cinder-desk-ui.test.mjs",
         "test/w534-books-3-4.test.mjs"
       ],
-      "player": "Drift Market offers two jobs: keep nine auction lots in the pen while two bidder tugs try to drag them off (overhead), and shadow a Quiet courier through the Archipelago hulks for ninety seconds (chase).",
-      "design": "Board jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add these two jobs the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case per job to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nThe Auction Floor (station_drift, 100 cr per lot kept): nine crates (mass 250, radius 14, `data: { tetherable: true, nonHostile: true, scanLabel: 'LOT' }`) in a pen of radius 120 at the Mess Line (sector-local (900, -1100)); two tugs (resident-skiff bodies with scanLabel 'BIDDER TUG') each, every 15 s, pick the lot nearest to them that is still in the pen, move to it at 80 wu/s, and once within 40 wu steer both their own vel and that lot's vel outward from the pen centre at 30 wu/s until the lot is lost or the pilot ropes the lot (then the tug lets go and picks again on its next 15 s turn); a lot past 600 wu from the pen centre is lost (removed); the job ends 120 s after accept and pays for every lot still within 600 wu. Brief: \"Nine lots. Two greedy tugs. Keep the floor.\"\nThe Quiet Bell (station_drift, 1,100 cr): a Quiet courier flies at 110 wu/s through the Archipelago hulks poi_den_arch_a (-1180, 940), _b (-1330, 1300), _c (-1520, 1720), _d (-1700, 2140) and back d → a, looping until the job ends; the pilot must stay between 120 and 300 wu of it for 90 s total (the JOBS band counter). Leaving the sector or 300 s without finishing returns the job to the board. Brief: \"Bell's ringing in the hulks. Don't be heard.\"",
+      "player": "Drift Market pays for every lot still in the pen. Two bidder tugs keep dragging crates off. Rope a crate back, or put something heavy in a tug's way.",
+      "design": "One job only: the sheet once held two, and a quiet sector needs one it could not share with any other.\nBoard jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add this one job the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case for it to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nThe Auction Floor (station_drift, 100 cr per lot kept): nine crates (mass 250, radius 14, `data: { tetherable: true, nonHostile: true, scanLabel: 'LOT' }`) in a pen of radius 120 at the Mess Line (sector-local (900, -1100)); two tugs (resident-skiff bodies with scanLabel 'BIDDER TUG') each, every 15 s, pick the lot nearest to them that is still in the pen, move to it at 80 wu/s, and once within 40 wu steer both their own vel and that lot's vel outward from the pen centre at 30 wu/s until the lot is lost or the pilot ropes the lot (then the tug lets go and picks again on its next 15 s turn); a lot past 600 wu from the pen centre is lost (removed); the job ends 120 s after accept and pays for every lot still within 600 wu. Brief: \"Nine lots. Two greedy tugs. Keep the floor.\"",
       "check": "node --test test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/pallas-residents.test.mjs (one case per job).",
       "deletes": [],
       "firmness": "direct",
@@ -23952,7 +23954,7 @@
     {
       "id": "CONTENT-NYX-JOBS",
       "board": "design",
-      "title": "Lamplighter's Grid and Dark Running on the Nyx board",
+      "title": "Nyx board job: Dark Running, follow a runner through the Hush by its exhaust",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -23979,8 +23981,8 @@
         "test/cinder-desk-ui.test.mjs",
         "test/w534-books-3-4.test.mjs"
       ],
-      "player": "Nyx Fence offers two jobs: rope six dead buoys inside the Hush to six sockets on its rim with no marks to help (overhead), and shadow a Quiet runner through the Hush by its exhaust light alone (chase).",
-      "design": "Board jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add these two jobs the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case per job to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nLamplighter's Grid (station_nyx_march, 150 cr per seated buoy, 900 for all six): six buoys (mass 120, radius 10, `data: { tetherable: true, nonHostile: true, scanLabel: 'DEAD BUOY' }`) at radius 300 from the Hush centre (520, -640) on angles 0°, 60°, 120°, 180°, 240°, 300°; six sockets at radius 900 on angles 30°, 90°, 150°, 210°, 270°, 330° (angle measured from +x toward +z); a buoy within 40 wu of a free socket under 20 wu/s seats: set its vel to 0 each turn from then on and set `data.lampPool = true` (SIM-THE-HUSH lights a pool round any such body inside the edge). The job settles when all six are seated or 240 s after accept. Brief: \"Six lamps dead in the quiet. Hang them on the rim.\"\nDark Running (station_nyx_march, 1,000 cr): a Quiet runner flies at 120 wu/s a loop through the Hush over four waypoints at radius 400 from (520, -640) on angles 45°, 135°, 225°, 315°, repeating; the pilot must stay between 120 and 300 wu for 75 s total (the JOBS band counter). The runner looks back: every 7 s for 1.2 s, with two blinks of its tail lamp in the second before. During a look-back the band counter pauses, and if the pilot is inside the band but more than 10° off the runner's dead-astern line (the angle between the runner's reversed heading and the runner-to-pilot vector), the counter loses 15 s (never below 0) and the runner says (comms:popup, sender 'Quiet runner'): 'Someone's in my wake.' Inside 10° its own exhaust blinds it. 300 s without finishing returns the job to the board. Brief: \"Runner goes dark at the curtain. So do you.\"",
+      "player": "Inside the Hush there are no marks, only a runner's exhaust. Stay close, and when its tail lamp blinks twice, tuck in straight behind: its own flame blinds it.",
+      "design": "One job only: the sheet once held two, and a quiet sector needs one it could not share with any other.\nBoard jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add this one job the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case for it to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nDark Running (station_nyx_march, 1,000 cr): a Quiet runner flies at 120 wu/s a loop through the Hush over four waypoints at radius 400 from (520, -640) on angles 45°, 135°, 225°, 315°, repeating; the pilot must stay between 120 and 300 wu for 75 s total (the JOBS band counter). The runner looks back: every 7 s for 1.2 s, with two blinks of its tail lamp in the second before. During a look-back the band counter pauses, and if the pilot is inside the band but more than 10° off the runner's dead-astern line (the angle between the runner's reversed heading and the runner-to-pilot vector), the counter loses 15 s (never below 0) and the runner says (comms:popup, sender 'Quiet runner'): 'Someone's in my wake.' Inside 10° its own exhaust blinds it. 300 s without finishing returns the job to the board. Brief: \"Runner goes dark at the curtain. So do you.\"",
       "check": "node --test test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/nyx-residents.test.mjs (one case per job).",
       "deletes": [],
       "firmness": "direct",
@@ -24124,7 +24126,7 @@
     {
       "id": "CONTENT-KEPLER-JOBS",
       "board": "design",
-      "title": "Ceiling Freight and Hook and Go on the Kepler board",
+      "title": "Kepler board job: Hook and Go, catch a thief by swinging on the Hook",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -24151,8 +24153,8 @@
         "test/cinder-desk-ui.test.mjs",
         "test/w534-books-3-4.test.mjs"
       ],
-      "player": "The Scar Bazaar offers two jobs: rope eight crates up into the upside-down cargo mouth (overhead), and catch a skiff running for the Orcus gate by swinging on the Hook across the scar (chase).",
-      "design": "Board jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add these two jobs the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case per job to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nCeiling Freight (station_kepler_scar, 900 cr): eight crates (mass 200, radius 12, `data: { tetherable: true, nonHostile: true, scanLabel: 'FREIGHT' }`) spawned at rest 200 wu from (-520, 980) on angles i × 45°; each roped within 50 wu of the cargo mouth at (-520, 800) under 20 wu/s is taken (removed). The mouth takes one crate at a time: after each take it is shut for 4 s (each take fires `vfx:burst` kind 'impact' at the mouth, so the clank starts the count); a crate that comes within 50 wu of the shut mouth faster than 25 wu/s cracks (removed, counts as left: minus 110). Clerk line on the first crack (sender 'Scar Bazaar'): 'Mouth was shut. Crate wasn't.' 150 s limit; each crate left costs 110. Brief: \"Eight crates under the hull. Mouth's on the ceiling.\"\nHook and Go (station_kepler_scar, 1,000 cr): a Reach skiff carrying a receipt roll (mass 60, radius 6, `data: { tetherable: true, nonHostile: true, scanLabel: 'RECEIPTS' }`, riding 30 wu behind it as in The Kettle Line) starts at the bazaar berth (-520, 720) and flies straight to the Orcus gate (1034, 4137) at 140 wu/s; ram it once or rope the roll off before it is within 600 wu of the gate. Brief: \"Skiff took the receipts. Orcus gate, fast.\"",
+      "player": "A skiff is running for the Orcus gate with the bazaar's receipts. It is faster than you. The Hook across the scar will swing you faster still.",
+      "design": "One job only: the sheet once held two, and a quiet sector needs one it could not share with any other.\nBoard jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add this one job the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case for it to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nHook and Go (station_kepler_scar, 1,000 cr): a Reach skiff carrying a receipt roll (mass 60, radius 6, `data: { tetherable: true, nonHostile: true, scanLabel: 'RECEIPTS' }`, riding 30 wu behind it as in The Kettle Line) starts at the bazaar berth (-520, 720) and flies straight to the Orcus gate (1034, 4137) at 140 wu/s; ram it once or rope the roll off before it is within 600 wu of the gate. Brief: \"Skiff took the receipts. Orcus gate, fast.\"",
       "check": "node --test test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/kepler-residents.test.mjs (one case per job).",
       "deletes": [],
       "firmness": "direct",
@@ -24293,7 +24295,7 @@
     {
       "id": "CONTENT-SKER-JOBS",
       "board": "design",
-      "title": "Clear the Ring and Plate Run on the Sker board",
+      "title": "Sker board job: Clear the Ring, eight heavy rocks and no guns",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -24320,8 +24322,8 @@
         "test/bouncer.test.mjs",
         "test/cinder-desk-ui.test.mjs"
       ],
-      "player": "The Sker Bazaar offers two jobs: shove eight rocks out of BOUNCER's no-gun ring in two minutes (overhead), and catch a Reach runner who tore a plate off the wall before he reaches the Veil gate (chase).",
-      "design": "Board jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add these two jobs the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case per job to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nClear the Ring (station_sker, 100 cr per rock, 800 for all eight): eight rocks (`type: 'prop'`, mass 300 + 85 × i for i = 0..7, radius `6 + sqrt(mass) * 0.5`, `data: { tetherable: true, nonHostile: true, scanLabel: 'RING ROCK' }`) spawned at rest 180 wu from `BOUNCER.center` on angles i × 45° (src/data/bouncer.js: center (-540, 680), ringRadius 300); a rock farther than `BOUNCER.ringRadius` from the centre counts once; the job settles when all eight count or 120 s after accept; firing a gun inside the ring is BOUNCER's business as today. Brief: \"Ring's full of rock. No guns. Rocks are fine.\"\nPlate Run (station_sker, 1,200 cr): a Reach runner leaves Vane's Tally (660, -360) with a plate (mass 70, radius 6, `data: { tetherable: true, nonHostile: true, scanLabel: 'STOLEN PLATE' }`, riding 30 wu behind him as in The Kettle Line) and flies straight to the Veil gate (4090, 292) at 150 wu/s; ram him once or rope the plate off before he is within 600 wu of the gate. Brief: \"Someone took a plate off the wall. Bring it back.\"",
+      "player": "BOUNCER's ring is full of rock, and nobody fires a gun in the ring. Shove, tow or throw eight rocks out of it in two minutes. One thrown well takes three with it.",
+      "design": "One job only: the sheet once held two, and a quiet sector needs one it could not share with any other.\nBoard jobs by world recipe 1 (docs/BUILD_RECIPES.md :346), on the same path CONTENT-TWO-VIEW-JOBS used for The Sweep and The Needle: read that row's landed commit first (`git log -1 --format=%h --grep=CONTENT-TWO-VIEW-JOBS`, then `git show --stat <hash>`) and add this one job the same way, offered at the sector station named below. Briefs exactly as quoted below (clerks' voice, no units). The physical bodies (crates, blocks, the runner) spawn from the sector's residents file when the job is active, and the residents file emits the done/fail fact the mission settles on. A runner, courier, skiff or tug is spawned with the same entity type, team and steering The Needle's courier uses in that commit, at the speed given below. A \"ram\" is a `physics:impact` whose `aId`/`bId` pair is the player and the runner (copy the ids; the payload object is reused). A carried item rides 30 wu behind its carrier (steer its vel to that point while not roped); \"rope it off\" means the item is roped by the pilot and more than 200 wu from the carrier. \"Stay between 120 and 300 wu for N s total\" is measured in the residents file: add dt to a counter only while the player-to-runner distance is in that band; the job is done when the counter reaches N. A lost chase fails nothing: the job returns to the board. Losing a body on an overhead job deducts its share and the job still settles. Use the mission type and the settle seam CONTENT-TWO-VIEW-JOBS chose (its overhead job for the overhead one, its chase for the chase), and add one case for it to test/story-campaign47a-live.test.mjs (offered at its station, pays on its done fact).\nClear the Ring (station_sker, 100 cr per rock, 800 for all eight): eight rocks (`type: 'prop'`, mass 300 + 85 × i for i = 0..7, radius `6 + sqrt(mass) * 0.5`, `data: { tetherable: true, nonHostile: true, scanLabel: 'RING ROCK' }`) spawned at rest 180 wu from `BOUNCER.center` on angles i × 45° (src/data/bouncer.js: center (-540, 680), ringRadius 300); a rock farther than `BOUNCER.ringRadius` from the centre counts once; the job settles when all eight count or 120 s after accept; firing a gun inside the ring is BOUNCER's business as today. Brief: \"Ring's full of rock. No guns. Rocks are fine.\"",
       "check": "node --test test/story-campaign47a-live.test.mjs test/mission-preflight-mirrors-accept.test.mjs test/sker-residents.test.mjs test/bouncer.test.mjs (one case per job).",
       "deletes": [],
       "firmness": "direct",
@@ -25457,8 +25459,7 @@
       ],
       "dependsOn": [
         "SIM-DEPTH-BANDS",
-        "SIM-DEPTH-PULL",
-        "SIM-SKER-PILOT-PLATE"
+        "SIM-DEPTH-PULL"
       ],
       "files": [
         "src/data/deepPlaces.js",
@@ -25732,7 +25733,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Under the Vesta Pour, a slag crust floors a 220 wu shaft. A shutter in it sits under the slag fall, and a teal flue rises beside it. The fall drags the ship down and the flue lifts it out.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "CONTENT-COLD-FLOOR-JOB",
@@ -25774,7 +25776,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "The crust's shutter opens for six seconds in every forty, while the Pour runs and a horn sounds. Descending on the key is too slow, so the pilot drops into the slag fall and rides it through. Below lies a glass floor, and a slag-glass core earns the Slag Glass coat. The teal flue lifts the ship back out.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "FX-COLD-FLOOR-LOOK",
@@ -25852,7 +25855,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "South of the Cathedral, an open stair well drops into a long hall with real weight. A carved wall splits the hall, and a roofed bay waits behind it.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "CONTENT-CHOIR-JOB",
@@ -25894,7 +25898,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "The Bell is too heavy to lift over the carved Screen, so the pilot Ropes it and swings it: west to start the arc, then east and up until it sails over. It glides into its cradle and hangs. From then on it rings across Ceres every shift, and the Choir stays lit.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "FX-CHOIR-LOOK",
@@ -25973,7 +25978,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "Beside the Kepler bazaar, a well drops to a torn berth. Through it lies a hall where loose things fall upward onto the old floor, now the ceiling, and a hoist hole leads back up to the lane.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "CONTENT-UPSIDE-MARKET-JOB",
@@ -26015,7 +26021,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "RECEIPT's till is pinned to the ceiling by the hall's upside-down weight. The pilot Ropes it and drags it, pulling it down under each beam. Past the last beam it falls up the hoist hole to the lane. PR-8 reissues receipt 0001, and Cass Imre starts rigging for the pilot. On later visits she passes on a tip.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "FX-UPSIDE-MARKET-LOOK",
@@ -26094,7 +26101,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "At the Haumea ice fissure, a narrow blue crack drops 600 wu. At its root, a vent current waits to lift whatever sits on it.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "CONTENT-BLUE-THROAT-JOB",
@@ -26136,7 +26144,8 @@
         "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
       ],
       "outcome": "At the bottom of the Throat, three ice blocks choke the vent under the Survey Lantern. The pilot Ropes each block clear and the current roars. The Lantern rises six hundred units in two seconds, and the ship can ride up beside it. Towed to the Rift Observatory, it pays the Lantern's Sensor Array L.",
-      "brief": "plans/first-hour/briefs/dir.deep-places.md"
+      "brief": "plans/first-hour/briefs/dir.deep-places.md",
+      "closed": "Cut 1 January 2027: five deep places before one is known to be fun. Morrowglass and the Ledger Core go first. The puzzle stays in plans/first-hour/briefs/dir.deep-places.md."
     },
     {
       "id": "FX-BLUE-THROAT-LOOK",
@@ -27051,7 +27060,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "The Shove Pylon slams its collar down every 1.5 s and throws everything within 150 wu outward; it overloads if worked too hard. The Kinetic Turret spins a twin barrel onto the nearest hostile within 420 wu and kicks it with every shot. Both can be roped, towed and charged like the Arc Coil.",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "closed": "Cut 1 January 2027: a defence that fights by itself takes the throw away from the pilot. The yard is defended with things you place and throw."
     },
     {
       "id": "SIM-YARD-TOTEM-FIN-TESLA",
@@ -27067,9 +27077,7 @@
       "parallelSafe": true,
       "movesReplays": false,
       "serialOn": [],
-      "dependsOn": [
-        "SIM-YARD-TOTEM-SHOVE-TURRET"
-      ],
+      "dependsOn": [],
       "files": [
         "src/data/hazardTotems.js",
         "src/systems/hazardTotems.js",
@@ -27098,7 +27106,7 @@
     {
       "id": "SIM-YARD-DEFENCE-PLACE",
       "board": "engine",
-      "title": "A totem towed to a claim stays there and defends it",
+      "title": "What you let go beside your claim stays there and guards it",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -27127,8 +27135,8 @@
         "test/hazard-tow-1.test.mjs",
         "test/night-x17.test.mjs"
       ],
-      "player": "Tow a defence to the claim and let it go slowly within 400 wu of the rock: \"Shove Pylon set.\" It stays where it was left, every visit, and fights raiders while nobody holds it. Tow it away past 400 wu: \"Shove Pylon left the rock.\"",
-      "design": "1. src/systems/hazardTotems.js createHazardTotemDirector (:364): `spawnFor(nextHall)` (:400) reads `nextHall.spots` first when present (`const authored = nextHall.spots || (nextHall.siteId ? ... : ...)`), spots placed at center + offset as the site branch already does. Add a listener beside `unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));` (:974): `unsubs.push(bus.on('yard:claimEntered', (p) => { if (hall && !hall.isYard) return; if (hall) release(); spawnFor({ ...p, isYard: true }); }));`. The yard hall carries siteId (`yard:${sectorId}`) and sectorId, so the existing gates (the sector check in update() at :993, fightLive :473) already treat it as an Adventure site: dormant totems fight in Adventure flight. An arena site hall in the same sector wins (the yard hall yields to it), which only matters if a claim is staked inside an arena site's sector. yard:claimEntered arrives once per sector entry, so the release() in that listener only ever drops the previous sector's yard hall; never emit it again inside a sector (release() removes every non-adopted totem body, :384-398). Instead, move the rec literal in spawnFor (`const rec = { entity, spotId: spot.id, kind, adopted: ... }`, :427-433) into a local makeRec(entity, spotId, kind, adopted = false) used by spawnFor (passing !!spot.propRole), and add a second listener `unsubs.push(bus.on('yard:totemSet', ({ entityId, spotId } = {}) => { if (!hall?.isYard || coils.some((r) => r.entity.id === entityId)) return; const entity = state.entities.get(entityId); const kind = entity && hazardTotemKind(entity.data?.[HAZARD_TOTEM_TAG]); if (kind) coils.push(makeRec(entity, spotId, kind)); }));` so a totem set mid-visit joins the live hall at once.\n2. +src/systems/yardDefences.js: the saved list site.defenceTotems = [{ id, kind, dx, dz, rot }] (offsets from the rock centre; absent key = none). enterYardSector(host, sectorId): when the sector holds at least one anchored claim (even one with no rows), ONE emit per sector entry, merging every anchored claim in that sector: 'yard:claimEntered' { siteId: `yard:${sectorId}`, sectorId, center: { x: 0, z: 0 }, spots: every row of every claim as { id, kind, x: rock.x + dx, z: rock.z + dz, rot } } (spots are absolute because center is 0,0). In hazardTotems.js spawnFor, after a yard spot's body is found or spawned, set entity.rot = spot.rot when Number.isFinite(spot.rot), so a set fin keeps its facing on every visit. Two claims in one sector (needed for the Mass Driver) therefore share one hall and neither releases the other. onReleased(host, { targetId }): if the body is a hazard totem whose kind is gravity, shove, turret, fin or arc, find the nearest anchored claim in this sector; if within 400 wu of its rock and speed < 40, upsert its row (id = the totem's hazardTotemSpot when it already starts with 'yd_', else a new id `yd_${site.id}_${state.tick | 0}` written onto data.hazardTotemSpot, unique because one release happens per tick; dx/dz = body pos minus rock pos; rot = body rot), ledger `${label} set.` with label = hazardTotemKind(kind).label, and emit 'yard:totemSet' { entityId: body.id, spotId: row id }; if it was in the list and is now beyond 400 wu, remove the row and ledger `${label} left the rock.`. Cap 8 rows (SITE_BALANCE.maxDefensesPerSite); at the cap a release sets nothing and says nothing. Also export initYardDefences(host) (does the tether:released subscription) and normalizeYardDefences(site) (the rule in step 3), so later rows extend this file and not asteroidSites.js.\n3. src/systems/asteroidSites.js: after the for-loop over state.sites.order in `*_repairAnchorsSteps` (:3439-3454) call enterYardSector(this, sectorId) once; call initYardDefences(this) in init beside :901; call normalizeYardDefences(site) on the load path beside `if (site.radiatorFins != null) ...` (:1286). normalizeYardDefences keeps site.defenceTotems only as an array of rows with kind in gravity | shove | turret | fin | arc, a string id and finite dx/dz/rot (drops bad rows; deletes the key when empty).\n4. Guard while the pilot is away: in src/systems/yardAlarm.js, the count of turrets in the unanswered raid becomes the 'turret' entries of site.defenses plus the rows of site.defenceTotems, each one counting as a Turret (PLAY-YARD-ALARM step 5).\n5. New test test/yard-defences.test.mjs: release a shove totem 300 wu from a claim's rock at 10 wu/s through the live tether:released event; assert the saved row, the ledger line 'Shove Pylon set.' and that the live director holds a rec for it; save, reload, re-enter the sector and assert the totem is spawned at the same offset and pulses within 2 s.\nTradeoff named: defences live in the hazard director, which only runs one place at a time, so a claim's totems fight only while the pilot is in that sector; away, the unanswered raid counts each of them as one Turret instead.",
+      "player": "Tow an Arc Coil, a Gravity Core or a Reflector Fin home and let it go gently by your rock: \"Arc Coil set.\" It is there every time you come back, and raiders have to fly through it.",
+      "design": "The shove pylon and the turret totem were cut on 1 January 2027: only the kinds that exist today and the Reflector Fin are placed here.\n1. src/systems/hazardTotems.js createHazardTotemDirector (:364): `spawnFor(nextHall)` (:400) reads `nextHall.spots` first when present (`const authored = nextHall.spots || (nextHall.siteId ? ... : ...)`), spots placed at center + offset as the site branch already does. Add a listener beside `unsubs.push(bus.on('adventureArenaSite:entered', onSiteEntered));` (:974): `unsubs.push(bus.on('yard:claimEntered', (p) => { if (hall && !hall.isYard) return; if (hall) release(); spawnFor({ ...p, isYard: true }); }));`. The yard hall carries siteId (`yard:${sectorId}`) and sectorId, so the existing gates (the sector check in update() at :993, fightLive :473) already treat it as an Adventure site: dormant totems fight in Adventure flight. An arena site hall in the same sector wins (the yard hall yields to it), which only matters if a claim is staked inside an arena site's sector. yard:claimEntered arrives once per sector entry, so the release() in that listener only ever drops the previous sector's yard hall; never emit it again inside a sector (release() removes every non-adopted totem body, :384-398). Instead, move the rec literal in spawnFor (`const rec = { entity, spotId: spot.id, kind, adopted: ... }`, :427-433) into a local makeRec(entity, spotId, kind, adopted = false) used by spawnFor (passing !!spot.propRole), and add a second listener `unsubs.push(bus.on('yard:totemSet', ({ entityId, spotId } = {}) => { if (!hall?.isYard || coils.some((r) => r.entity.id === entityId)) return; const entity = state.entities.get(entityId); const kind = entity && hazardTotemKind(entity.data?.[HAZARD_TOTEM_TAG]); if (kind) coils.push(makeRec(entity, spotId, kind)); }));` so a totem set mid-visit joins the live hall at once.\n2. +src/systems/yardDefences.js: the saved list site.defenceTotems = [{ id, kind, dx, dz, rot }] (offsets from the rock centre; absent key = none). enterYardSector(host, sectorId): when the sector holds at least one anchored claim (even one with no rows), ONE emit per sector entry, merging every anchored claim in that sector: 'yard:claimEntered' { siteId: `yard:${sectorId}`, sectorId, center: { x: 0, z: 0 }, spots: every row of every claim as { id, kind, x: rock.x + dx, z: rock.z + dz, rot } } (spots are absolute because center is 0,0). In hazardTotems.js spawnFor, after a yard spot's body is found or spawned, set entity.rot = spot.rot when Number.isFinite(spot.rot), so a set fin keeps its facing on every visit. Two claims in one sector (needed for the Mass Driver) therefore share one hall and neither releases the other. onReleased(host, { targetId }): if the body is a hazard totem whose kind is gravity, fin or arc, find the nearest anchored claim in this sector; if within 400 wu of its rock and speed < 40, upsert its row (id = the totem's hazardTotemSpot when it already starts with 'yd_', else a new id `yd_${site.id}_${state.tick | 0}` written onto data.hazardTotemSpot, unique because one release happens per tick; dx/dz = body pos minus rock pos; rot = body rot), ledger `${label} set.` with label = hazardTotemKind(kind).label, and emit 'yard:totemSet' { entityId: body.id, spotId: row id }; if it was in the list and is now beyond 400 wu, remove the row and ledger `${label} left the rock.`. Cap 8 rows (SITE_BALANCE.maxDefensesPerSite); at the cap a release sets nothing and says nothing. Also export initYardDefences(host) (does the tether:released subscription) and normalizeYardDefences(site) (the rule in step 3), so later rows extend this file and not asteroidSites.js.\n3. src/systems/asteroidSites.js: after the for-loop over state.sites.order in `*_repairAnchorsSteps` (:3439-3454) call enterYardSector(this, sectorId) once; call initYardDefences(this) in init beside :901; call normalizeYardDefences(site) on the load path beside `if (site.radiatorFins != null) ...` (:1286). normalizeYardDefences keeps site.defenceTotems only as an array of rows with kind in gravity | fin | arc, a string id and finite dx/dz/rot (drops bad rows; deletes the key when empty).\n4. Guard while the pilot is away: in src/systems/yardAlarm.js, the count of turrets in the unanswered raid becomes the 'turret' entries of site.defenses plus the rows of site.defenceTotems, each one counting as a Turret (PLAY-YARD-ALARM step 5).\n5. New test test/yard-defences.test.mjs: release an arc totem 300 wu from a claim's rock at 10 wu/s through the live tether:released event; assert the saved row, the ledger line 'Arc Coil set.' and that the live director holds a rec for it; save, reload, re-enter the sector and assert the totem is spawned at the same offset and pulses within 2 s.\nTradeoff named: defences live in the hazard director, which only runs one place at a time, so a claim's totems fight only while the pilot is in that sector; away, the unanswered raid counts each of them as one Turret instead.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/hazardTotems.js,src/systems/yardDefences.js,src/systems/asteroidSites.js,src/systems/yardAlarm.js,test/yard-defences.test.mjs -- node --test test/yard-defences.test.mjs test/hazard-adventure-site.test.mjs test/asteroid-sites.test.mjs; node scripts/test-kit/own-tree.mjs --own=src/systems/hazardTotems.js,src/systems/yardDefences.js,src/systems/asteroidSites.js,src/systems/yardAlarm.js,test/yard-defences.test.mjs -- npm run -s check:sim:quick",
       "deletes": [],
       "firmness": "direct",
@@ -27180,7 +27188,8 @@
         "DIRECT-YARD-LADDER (2026-12-21): one rung of the yard ladder; read plans/first-hour/briefs/dir.yard-ladder.md for the machine, its motion, its price and its words."
       ],
       "outcome": "The claim screen has a Defences strip: Gravity Core 6,000, Shove Pylon 8,000, Tesla Pair 10,000, Kinetic Turret 12,000, Reflector Fin 7,000. Ordering one drops the body 600 wu out from the rock, on the pilot's side, the next time the pilot is there: \"Shove Pylon dropped off. Tow it in.\"",
-      "brief": "plans/first-hour/briefs/dir.yard-ladder.md"
+      "brief": "plans/first-hour/briefs/dir.yard-ladder.md",
+      "closed": "Cut 1 January 2027: a defence that fights by itself takes the throw away from the pilot. The yard is defended with things you place and throw."
     },
     {
       "id": "FX-YARD-TOTEM-BODIES",
@@ -27534,7 +27543,8 @@
         "DIRECT-OUTLAW-SET (2026-12-21): one part of the outlaw set; read plans/first-hour/briefs/dir.outlaw-set.md for the lines, the rival table and the heist steps."
       ],
       "outcome": "A wanted pilot at a lawful berth is refused in the clerk's voice, not in capitals: \"Warrant at the gate. Fine first, berth after. Fine 6000 cr, you hold 2100 cr.\" The loudspeaker and the market (next two jobs) read the same table.",
-      "brief": "plans/first-hour/briefs/dir.outlaw-set.md"
+      "brief": "plans/first-hour/briefs/dir.outlaw-set.md",
+      "supersededBy": "CONTENT-WANTED-PA"
     },
     {
       "id": "PLAY-WANTED-PRICES",
@@ -27575,7 +27585,8 @@
         "DIRECT-OUTLAW-SET (2026-12-21): one part of the outlaw set; read plans/first-hour/briefs/dir.outlaw-set.md for the lines, the rival table and the heist steps."
       ],
       "outcome": "At Wanted 2 every lawful market sells a tenth dearer and buys a tenth cheaper; at Wanted 5 it sells at 1.6 times and buys at 0.6. Backstairs berths keep book prices, so selling hot cargo sends the pilot to a fence.",
-      "brief": "plans/first-hour/briefs/dir.outlaw-set.md"
+      "brief": "plans/first-hour/briefs/dir.outlaw-set.md",
+      "closed": "Cut 1 January 2027: a hidden price change. Lawful docks turn a pilot away at Wanted 3, and the haul sale already says and pays sixty on the hundred."
     },
     {
       "id": "CONTENT-WANTED-PA",
@@ -27592,7 +27603,6 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "CONTENT-WANTED-WORLD",
         "CONTENT-STATION-PA"
       ],
       "files": [
@@ -28274,7 +28284,7 @@
     {
       "id": "CONTENT-STRANGER-LETTERS",
       "board": "ember",
-      "title": "Strangers write back: thirteen letters that follow a roadside ending",
+      "title": "Strangers write back: four letters that follow how you left them",
       "domain": "CONTENT",
       "lane": "content",
       "phase": "checkpoint",
@@ -28298,8 +28308,8 @@
         "test/special500-mail-batch4.test.mjs",
         "test/special500-mail-batch2.test.mjs"
       ],
-      "player": "After you push Pallet Jack into customs, a letter arrives from customs holding. Brass Neck writes to say he was stretching. Meridian Legal writes about your hull in their brochure. Each letter follows the ending you chose.",
-      "design": "Brief: plans/first-hour/briefs/dir.strangers.md section \"Letters\". Mail letters live in src/data/mail.js MAIL_LETTERS (~:78), each `{ id, kind, from, subject, body, triggers }`; triggers are helpers defined at ~:62-75. SIM-VIGNETTE-PAYS added the `lived` trigger type to the mail system.\n1. Add the helper beside the others (~:75): `const LIVED = (id, outcome) => ({ type: 'lived', id, outcome });`\n2. Append these thirteen rows at the end of MAIL_LETTERS, before the closing `]);` (~:1675), under a comment `// DIRECT-STRANGERS — roadside strangers write back (plans/first-hour/briefs/dir.strangers.md).`, words exactly as written:\n{ id: 'mail_stranger_hold_the_ladder_b', kind: 'cast', from: \"MEMORIAL WATCH\", subject: \"PLATE 1,204\", body: \"Plate 1,204 is back on the Array, bolted twice. The Watch does not know who put it there. The Watch has decided it was you.\", triggers: [LIVED('stranger_hold_the_ladder', 'b')] },\n{ id: 'mail_stranger_second_rinse_b', kind: 'cast', from: \"HASP, SECOND RINSE\", subject: \"FOUND MY DRUM\", body: \"Drum turned up at the Ceres gate wearing somebody else's paint. Rinse is still free. Bring your own drum.\", triggers: [LIVED('stranger_second_rinse', 'b')] },\n{ id: 'mail_stranger_quiet_hymn_a', kind: 'cast', from: \"THE CHOIR-TENDER\", subject: \"THE RELIEF HYMN\", body: \"You held still for the whole of it. The relief crew went out quiet. There is a seat at the berth for anyone who can do that twice.\", triggers: [LIVED('stranger_quiet_hymn', 'a')] },\n{ id: 'mail_stranger_locked_out_b', kind: 'cast', from: \"BRASS NECK\", subject: \"ABOUT THE DOCK\", body: \"For the record, I was stretching. For the record, the whole dock laughed. Hatch is fixed. Don't bring it up.\", triggers: [LIVED('stranger_locked_out', 'b')] },\n{ id: 'mail_stranger_lean_on_it_b', kind: 'cast', from: \"MERIDIAN SCALE, BELT POST\", subject: \"A FULL READING\", body: \"Your skip read full weight on the belt post. The post reads every skip full weight now. The miners blame you. The scale does not.\", triggers: [LIVED('stranger_lean_on_it', 'b')] },\n{ id: 'mail_stranger_last_shift_b', kind: 'cast', from: \"DRIFT CREW\", subject: \"HE GOT THERE\", body: \"He drifted the whole shift and got there in the end, same as always. The roll has one more name, and your callsign in pencil beside it.\", triggers: [LIVED('stranger_last_shift', 'b')] },\n{ id: 'mail_stranger_chain_slip_a', kind: 'cast', from: \"CROWN FEED\", subject: \"SKIP NINE\", body: \"Skip nine runs the chain again, a little crooked from your tow. The gang calls the kink by your callsign. It is a compliment. Mostly.\", triggers: [LIVED('stranger_chain_slip', 'a')] },\n{ id: 'mail_stranger_smile_b', kind: 'cast', from: \"THE CANTOR\", subject: \"THE BILLBOARD\", body: \"The billboard is gone and the grin with it. A new one goes up on the tenth. The Choir watches it now, day and night.\", triggers: [LIVED('stranger_smile', 'b')] },\n{ id: 'mail_stranger_slag_plug_b', kind: 'cast', from: \"ORE CHUTE 3\", subject: \"INVOICE: ONE PLUG\", body: \"Plug left the chute at speed and has not been seen since. Chute 3 bills you nothing. Chute 3 would like you to know it could.\", triggers: [LIVED('stranger_slag_plug', 'b')] },\n{ id: 'mail_stranger_push_start_a', kind: 'cast', from: \"PALLET JACK, CUSTOMS HOLDING\", subject: \"GOOD PUSH\", body: \"Great push. Engine caught first time. Customs also caught first time. Sled is impounded, I am fine, food is free. Do it again sometime.\", triggers: [LIVED('stranger_push_start', 'a')] },\n{ id: 'mail_stranger_dropped_crate_a', kind: 'cast', from: \"CUSTOMS 2, TETHYS\", subject: \"RECEIPT OF SEIZURE\", body: \"One crate, recovered at the checkpoint by a passing hull. Contents: forty bottles marked engine wash. Engine wash is now evidence. This is your receipt.\", triggers: [LIVED('stranger_dropped_crate', 'a')] },\n{ id: 'mail_stranger_one_credit_a', kind: 'cast', from: \"AN OLD SPACER\", subject: \"ONE CREDIT\", body: \"Shrine is back on its pin with your credit in it. Never jump on a Tuesday. Never use airlock three. You knew that already.\", triggers: [LIVED('stranger_one_credit', 'a')] },\n{ id: 'mail_stranger_brochure_b', kind: 'cast', from: \"MERIDIAN LEGAL\", subject: \"USE OF LIKENESS\", body: \"Your hull appears in every frame of the new brochure. Meridian asks that you stop being in frames. The brochure sells well. We remain displeased.\", triggers: [LIVED('stranger_brochure', 'b')] },\n3. test/pulse-435-mail.test.mjs pins the trigger types: add `'lived'` to OCCURRENCE_TYPES (~:47; a scene ending is a real occurrence) and, in the trigger switch (~:120), `case 'lived': assert.ok(typeof trigger.id === 'string' && trigger.id.length > 2 && typeof trigger.outcome === 'string', `${letter.id}: lived trigger`); break;`. This test pins an old rule the new trigger changes; rewrite it, do not skip it.\n4. Create test/stranger-letters.test.mjs: each of the thirteen ids exists once in MAIL_LETTERS with kind 'cast' and exactly one lived trigger; mailTriggerSatisfied(that trigger, state) is false until `state.encounterDirector.stats.livedSeen[scene] = outcome` and true after; no body contains \"thanks\", \"congratulations\" or \"successfully\".",
+      "player": "You shoved Pallet Jack into customs. Days later a letter comes from customs holding. Each letter follows the ending you chose.",
+      "design": "Brief: plans/first-hour/briefs/dir.strangers.md section \"Letters\". Mail letters live in src/data/mail.js MAIL_LETTERS (~:78), each `{ id, kind, from, subject, body, triggers }`; triggers are helpers defined at ~:62-75. SIM-VIGNETTE-PAYS added the `lived` trigger type to the mail system.\n1. Add the helper beside the others (~:75): `const LIVED = (id, outcome) => ({ type: 'lived', id, outcome });`\n2. Append these four rows at the end of MAIL_LETTERS, before the closing `]);` (~:1675), under a comment `// DIRECT-STRANGERS — roadside strangers write back (plans/first-hour/briefs/dir.strangers.md).`, words exactly as written:\n{ id: 'mail_stranger_hold_the_ladder_b', kind: 'cast', from: \"MEMORIAL WATCH\", subject: \"PLATE 1,204\", body: \"Plate 1,204 is back on the Array, bolted twice. The Watch does not know who put it there. The Watch has decided it was you.\", triggers: [LIVED('stranger_hold_the_ladder', 'b')] },\n{ id: 'mail_stranger_last_shift_b', kind: 'cast', from: \"DRIFT CREW\", subject: \"HE GOT THERE\", body: \"He drifted the whole shift and got there in the end, same as always. The roll has one more name, and your callsign in pencil beside it.\", triggers: [LIVED('stranger_last_shift', 'b')] },\n{ id: 'mail_stranger_smile_b', kind: 'cast', from: \"THE CANTOR\", subject: \"THE BILLBOARD\", body: \"The billboard is gone and the grin with it. A new one goes up on the tenth. The Choir watches it now, day and night.\", triggers: [LIVED('stranger_smile', 'b')] },\n{ id: 'mail_stranger_push_start_a', kind: 'cast', from: \"PALLET JACK, CUSTOMS HOLDING\", subject: \"GOOD PUSH\", body: \"Great push. Engine caught first time. Customs also caught first time. Sled is impounded, I am fine, food is free. Do it again sometime.\", triggers: [LIVED('stranger_push_start', 'a')] },\n3. test/pulse-435-mail.test.mjs pins the trigger types: add `'lived'` to OCCURRENCE_TYPES (~:47; a scene ending is a real occurrence) and, in the trigger switch (~:120), `case 'lived': assert.ok(typeof trigger.id === 'string' && trigger.id.length > 2 && typeof trigger.outcome === 'string', `${letter.id}: lived trigger`); break;`. This test pins an old rule the new trigger changes; rewrite it, do not skip it.\n4. Create test/stranger-letters.test.mjs: each of the four ids exists once in MAIL_LETTERS with kind 'cast' and exactly one lived trigger; mailTriggerSatisfied(that trigger, state) is false until `state.encounterDirector.stats.livedSeen[scene] = outcome` and true after; no body contains \"thanks\", \"congratulations\" or \"successfully\".",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/mail.js,test/pulse-435-mail.test.mjs,test/stranger-letters.test.mjs -- node --test test/stranger-letters.test.mjs test/pulse-435-mail.test.mjs test/special500-mail-batch4.test.mjs && node scripts/test-kit/own-tree.mjs --own=src/data/mail.js,test/pulse-435-mail.test.mjs,test/stranger-letters.test.mjs -- npm run -s check:player-facing-labels",
       "deletes": [],
       "firmness": "direct",
@@ -28355,7 +28365,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Helios: fly near the mark and a loose printer is still printing. Solved with the Rope: tow. \"Bring it in\": Logged. The paper is also logged. Or \"Keep it\": That is Concord paper. Was.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-HOLD-THE-LADDER",
@@ -28374,8 +28385,7 @@
       "dependsOn": [
         "SIM-STRANGER-LANE",
         "SIM-VIGNETTE-RACE",
-        "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-LONG-RECEIPT"
+        "SIM-VIGNETTE-PAYS"
       ],
       "files": [
         "src/data/encounters/1601-stranger-hold-the-ladder.js",
@@ -28447,7 +28457,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Helios: fly near the mark and a burst ration crate needs to go anywhere but here. Solved with throw (right mouse). \"In the hopper\": Ticket closed. The smell stays open. Or \"Out the lane\": Now it's the whole lane's smell.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-SECOND-RINSE",
@@ -28493,7 +28504,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Helios: fly near the mark and Hasp's brush drum rolled off the wash rig. Solved with shove (nose it home). \"Home\": Free rinse. Hold still. Freshener's on the house. Or \"Lost to the lane\": Drum's a free agent now. Tell it to write.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-QUIET-HYMN",
@@ -28539,7 +28551,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Helios: fly near the mark and the Choir-Tender sings the relief hymn and needs silence. Solved with hold still. \"Still\": You kept still. That was the hymn. Or \"Wake\": The hymn has your wake in it now.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-LOCKED-OUT",
@@ -28585,7 +28598,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Ceres: fly near the mark and a tug pilot locked out of his own airlock, too proud to say so. Solved with the Rope: tow. \"His own hatch\": Hatch was sticky. I was fixing it. Or \"The dock\": Not the dock. Everyone's on the dock.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-LEAN-ON-IT",
@@ -28631,7 +28645,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Ceres: fly near the mark and a miner wants his skip weighed light. Solved with the Rope: hold. \"Lean\": Light as a promise. Drinks on me. Or \"Let go\": Full weight. Rare. Logged.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-THE-BIT",
@@ -28677,7 +28692,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Ceres: fly near the mark and a cutter head came off its drill. Solved with shove (nose it home). \"Home\": Good nose. Keep a tooth. Or \"Lost\": It's the dead field's bit now.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-LAST-SHIFT",
@@ -28697,7 +28713,7 @@
         "SIM-STRANGER-LANE",
         "SIM-VIGNETTE-RACE",
         "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-THE-BIT"
+        "CONTENT-STRANGER-HOLD-THE-LADDER"
       ],
       "files": [
         "src/data/encounters/1608-stranger-last-shift.js",
@@ -28769,7 +28785,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Ceres: fly near the mark and a flare stuck lit is blinding the lane. Solved with the Rope: tow, or fling. \"Rack it\": Racked. Lane's dark again. Or \"Comet\": Now it's a comet. Fine.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-CROOKED-SEAM",
@@ -28815,7 +28832,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Vesta: fly near the mark and a Pitborn riveter needs a plate held on the frame. Solved with the Rope: hold. \"Straight\": Straight seam. Heavy is honest. Or \"Crooked\": That seam will sing crooked forever.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-PAPERWEIGHT",
@@ -28861,7 +28879,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Vesta: fly near the mark and a slag bead dropped hot from a tender. Solved with throw (right mouse). \"Bath\": Hiss. Good. Now it's a paperweight. Or \"Away\": Hot gravel in the lane. Lovely.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-CHAIN-SLIP",
@@ -28907,7 +28926,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Vesta: fly near the mark and an ore skip jumped the Crown Feed chain. Solved with the Rope: tow (heavy). \"Home\": Heavy is honest. So's your rope. Or \"The slag\": Slag's got her. Slag always gets it.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-SMILE",
@@ -28927,7 +28947,7 @@
         "SIM-STRANGER-LANE",
         "SIM-VIGNETTE-RACE",
         "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-CHAIN-SLIP"
+        "CONTENT-STRANGER-LAST-SHIFT"
       ],
       "files": [
         "src/data/encounters/1613-stranger-smile.js",
@@ -28999,7 +29019,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Vesta: fly near the mark and a cooled slag plug jammed an ore chute. Solved with shove (ram). \"Too hard\": That plug is a meteor now. Or \"Out\": Plug's out. Ore's flowing. Keep the plate.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-PUSH-START",
@@ -29019,7 +29040,7 @@
         "SIM-STRANGER-LANE",
         "SIM-VIGNETTE-RACE",
         "SIM-VIGNETTE-PAYS",
-        "CONTENT-STRANGER-SLAG-PLUG"
+        "CONTENT-STRANGER-SMILE"
       ],
       "files": [
         "src/data/encounters/1615-stranger-push-start.js",
@@ -29091,7 +29112,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Tethys Junction: fly near the mark and two haulers, one berth, each paying you to move the other. Solved with the Rope: tow. \"Meridian's berth\": Berth is here. Obviously. Lawful. Or \"Frontier's berth\": Possession's the whole law.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-DROPPED-CRATE",
@@ -29137,7 +29159,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Tethys Junction: fly near the mark and a smuggler dumped a crate as customs came by. Solved with throw (right mouse). \"Customs\": Seized. Receipt in the post. Or \"The skiff\": Never saw you. Market's that way.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-ONE-CREDIT",
@@ -29183,7 +29206,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Tethys Junction: fly near the mark and a lane shrine slipped its pin. Solved with the Rope: tow, or fling. \"Home\": One credit. Luck's square. Or \"Fling it\": Bad luck's yours now. All of it.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-STRANGER-BROCHURE",
@@ -29229,7 +29253,8 @@
         "DIRECT-STRANGERS (2026-12-21): roadside strangers on the stranger lane; read plans/first-hour/briefs/dir.strangers.md for the scene table, the lines and the letters."
       ],
       "outcome": "Tethys Junction: fly near the mark and Meridian is shooting a brochure. Solved with hold still, or fly between. \"Pose\": Perfect. You're page three. Or \"Photobomb\": You're in every frame now. Lawyers notified.",
-      "brief": "plans/first-hour/briefs/dir.strangers.md"
+      "brief": "plans/first-hour/briefs/dir.strangers.md",
+      "closed": "Cut 1 January 2027: twenty roadside scenes of one shape wear thin. Four stay, one per sector, each with a laugh or a name in it: hold the ladder, last shift, smile, push start. The words stay in plans/first-hour/briefs/dir.strangers.md."
     },
     {
       "id": "CONTENT-META-QUEUE",
@@ -30758,7 +30783,8 @@
         "DIRECT-LIVING-WORLD (2026-12-21): read plans/first-hour/briefs/dir.living-world.md sections 1 and 3, then your event's part of section 4. The row's numbers and words are the build; the brief is the why. A file listed as new may already exist if a row this one depends on made it: extend it."
       ],
       "outcome": "Helios tolls a deep bell for the barge, Ceres sounds a two-blast refinery hooter for the long change, Vesta strikes a forge bell before the blow-down. After a few days the pilot knows by ear what is starting.",
-      "brief": "plans/first-hour/briefs/dir.living-world.md"
+      "brief": "plans/first-hour/briefs/dir.living-world.md",
+      "closed": "Cut 1 January 2027: sound only, and nothing in the events needs it. Sound is low priority now."
     },
     {
       "id": "PLAY-CANDLE-BARGE",
@@ -36903,7 +36929,8 @@
         "Turnaround director, 21 December 2026: the crowd is seen wherever the pilot is."
       ],
       "outcome": "Your first four jobs go: cut iron once, rope a boulder home, drag one dead raider home, then three on one Rope.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut 1 January 2027: the Hitch jobs that landed already teach the Rope with a real load."
     },
     {"id":"SIM-CLAIM-GIFT-WINCH","title":"Your first claim comes with a Winch you tow into place","domain":"SIM","fullRowAt":"c0196beddb"},
     {"id":"SIM-YARD-HAUL-LANDS","title":"Let go of a haul beside your hook and the claim takes all of it","domain":"SIM","fullRowAt":"c0196beddb"},
