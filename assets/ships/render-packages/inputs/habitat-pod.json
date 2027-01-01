@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/habitat-pod/render-package.json",
     "outputDir": "assets/ships/release/render-packages/habitat-pod",
     "releaseAssetId": "place_habitat_pod",
-    "releaseBytes": 452572,
-    "releaseSha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "releaseBytes": 487008,
+    "releaseSha256": "9bc64d2aad92874d24c69a90cc661bf53b4bda1bfebca704f1218f034fccf04f",
     "rootNode": "habitat_pod",
     "runtimeAssetId": "place_habitat_pod",
     "sharedKtx2Hashes": [
@@ -43,10 +43,10 @@
     "id": "place_habitat_pod",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 35,
+    "meshoptBufferViews": 50,
     "release": "assets/ships/release/parts/places/place_habitat_pod.glb",
-    "releaseBytes": 452572,
-    "releaseSha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "releaseBytes": 487008,
+    "releaseSha256": "9bc64d2aad92874d24c69a90cc661bf53b4bda1bfebca704f1218f034fccf04f",
     "source": "assets/incubator/everyday_space_kit/source/habitat_pod.glb",
     "sourceBytes": 1829676,
     "sourceSha256": "b8c17ea45591e508e9697e0e7c23e603c4b9e291b8301ca2fde24fe1fbfc4d73",
@@ -337,8 +337,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 452572,
-    "sha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+    "bytes": 487008,
+    "sha256": "9bc64d2aad92874d24c69a90cc661bf53b4bda1bfebca704f1218f034fccf04f",
     "uri": "assets/ships/release/parts/places/place_habitat_pod.glb"
   }
 }

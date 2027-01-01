@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/habitat-pod-derelict/render-package.json",
     "outputDir": "assets/ships/release/render-packages/habitat-pod-derelict",
     "releaseAssetId": "place_habitat_pod_derelict",
-    "releaseBytes": 447272,
-    "releaseSha256": "353bb3fa110db7c0ed823a6e65195b9854ef72fa89b7bf79b06d44a6e8d56620",
+    "releaseBytes": 483684,
+    "releaseSha256": "19ae82210d7a8883decded0db87a0666cdfc7e9002f5e050e774e674ac0df725",
     "rootNode": "habitat_pod_derelict",
     "runtimeAssetId": "place_habitat_pod_derelict",
     "sharedKtx2Hashes": [
@@ -47,10 +47,10 @@
     "id": "place_habitat_pod_derelict",
     "kind": "part:places",
     "ktx2Textures": 3,
-    "meshoptBufferViews": 33,
+    "meshoptBufferViews": 48,
     "release": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb",
-    "releaseBytes": 447272,
-    "releaseSha256": "353bb3fa110db7c0ed823a6e65195b9854ef72fa89b7bf79b06d44a6e8d56620",
+    "releaseBytes": 483684,
+    "releaseSha256": "19ae82210d7a8883decded0db87a0666cdfc7e9002f5e050e774e674ac0df725",
     "source": "assets/incubator/everyday_space_kit/source/habitat_pod_derelict.glb",
     "sourceBytes": 1819180,
     "sourceSha256": "f3737e2a649a5ce8fdc97985e2cb4d343ce7bdc5ba6287e2db92b05c62acae09",
@@ -308,8 +308,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 447272,
-    "sha256": "353bb3fa110db7c0ed823a6e65195b9854ef72fa89b7bf79b06d44a6e8d56620",
+    "bytes": 483684,
+    "sha256": "19ae82210d7a8883decded0db87a0666cdfc7e9002f5e050e774e674ac0df725",
     "uri": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb"
   }
 }

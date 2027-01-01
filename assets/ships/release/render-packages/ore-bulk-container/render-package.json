@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a1123db0066aa423be819e3fd24537e79e41839e2c954e9c9c7534783bc11eb4",
+  "contentHash": "6c6d0ebc23bb1fa65757c42256f237533be73614feb99c7314fd9081c91ca9dc",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -90,77 +90,77 @@
     {
       "bounds": {
         "max": [
-          5,
-          1.999725333414716,
-          2.50038148136845
+          4.909999847412109,
+          2.049882708315585,
+          2.3299535394577133
         ],
         "min": [
-          -5,
-          -1.999725333414716,
-          -2.50038148136845
+          -4.909999847412109,
+          -1.9698827846095304,
+          -2.3299535394577133
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d0d5c88bbbf28f1fe4cf94694b18e958c172774c590019a971493374ead679e0",
+      "geometryHash": "1e709d925e594788a5a7b84adab4d10f2be42fef02ba9106069d860e1f7ef763",
       "id": "sf.render.ore-bulk-container.mesh.lod0-hull.primitive.0",
-      "indexCount": 2256,
+      "indexCount": 276,
       "indexed": true,
       "materialHash": "5fb2d4e17021001a3af38e0c90f445950fd5f79ff256766b118ac9dee7ac3d91",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.ore-bulk-container.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 736
+      "vertexCount": 176
     },
     {
       "bounds": {
         "max": [
           5.099999904632568,
           2.200109851204975,
-          2.529688358714351
+          2.525330315642672
         ],
         "min": [
           -5.099999904632568,
           -2.000109803521259,
-          -2.529688358714351
+          -2.525330315642672
         ]
       },
       "drawMode": 4,
-      "geometryHash": "57e03ce02a187cbcb7e531a9e3ed176ef1a4ffb57ae90ff9d8ae6894eaa9008d",
+      "geometryHash": "2efacfa8460e72e0112f0297a1a51f15bb9f98120777a6783102c59e5940be47",
       "id": "sf.render.ore-bulk-container.mesh.lod0-mechanical.primitive.0",
-      "indexCount": 11280,
+      "indexCount": 2412,
       "indexed": true,
       "materialHash": "cc31bc17d941a46f0a8a8bbde8c506960e096a21abb2aa5cadbdab3ed70a9866",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.ore-bulk-container.mesh.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3392
+      "vertexCount": 1512
     },
     {
       "bounds": {
         "max": [
-          4.949999809265137,
-          -1.5797510212798629,
-          2.509820759640217
+          4.946499824523926,
+          1.6667397483065964,
+          2.4070232170096073
         ],
         "min": [
-          -4.949999809265137,
-          -1.8202490740875688,
-          -2.509820759640217
+          -4.946499824523926,
+          -2.000073836632097,
+          -2.421577002333704
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b26ad0c29c58c4545913bb84172b695cfac6ec47ce67ff4d38a3cb89176d33b0",
+      "geometryHash": "dc9b5ae559a50ebcf9ebc6d21d916df16672bc9206d770f59b78da41c6962aea",
       "id": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark.primitive.0",
-      "indexCount": 1128,
+      "indexCount": 456,
       "indexed": true,
       "materialHash": "fc63c058b022b56243f2fefac36d832f07dffa472b9b7dcdf4b19be15bd16e77",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 352
+      "vertexCount": 288
     },
     {
       "bounds": {
@@ -431,20 +431,20 @@
     {
       "id": "sf.render.ore-bulk-container.mesh.lod0-hull",
       "localTransform": [
-        5,
+        4.909999847412109,
         0,
         0,
         0,
         0,
-        5,
+        4.909999847412109,
         0,
         0,
         0,
         0,
-        5,
+        4.909999847412109,
         0,
         0,
-        0,
+        0.039999961853027344,
         0,
         1
       ],
@@ -459,20 +459,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        5,
+        4.909999847412109,
         0,
         0,
         0,
         0,
-        5,
+        4.909999847412109,
         0,
         0,
         0,
         0,
-        5,
+        4.909999847412109,
         0,
         0,
-        0,
+        0.039999961853027344,
         0,
         1
       ]
@@ -529,21 +529,21 @@
     {
       "id": "sf.render.ore-bulk-container.mesh.lod0-mechanicaldark",
       "localTransform": [
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
         0,
         0,
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
         0,
         0,
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
-        -1.7000000476837158,
-        0,
+        -0.16666704416275024,
+        -0.00727689266204834,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -557,21 +557,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ore-bulk-container.body",
       "worldTransform": [
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
         0,
         0,
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
         0,
         0,
-        4.949999809265137,
+        4.946499824523926,
         0,
         0,
-        -1.7000000476837158,
-        0,
+        -0.16666704416275024,
+        -0.00727689266204834,
         1
       ]
     },
@@ -727,18 +727,18 @@
       "sha256": "1dd6867929741c315e5d84c13cc4055f784db6e72c916b17c8ad5e025c28a22c"
     },
     "sourceGlb": {
-      "bytes": 895708,
-      "sha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+      "bytes": 863024,
+      "sha256": "9441920a4e5715924f75ec9cdf343bfaa784e14759bd27391988ea75a89fcb86",
       "uri": "place_ore_bulk_container.glb"
     },
     "sourceManifest": {
       "bytes": 7476,
-      "sha256": "c441c9c5ce5cd2a0560e9dfe4ae81eeb1c8f7ca72a05f97e32a5bb7462d0b3ab",
+      "sha256": "1964d2736e83e7fcec8c488dbd690c8e1a23fd1d895400460aeaee87d260cb63",
       "uri": "assets/ships/render-packages/inputs/ore-bulk-container.json"
     }
   },
   "render": {
-    "bytes": 152776,
+    "bytes": 120140,
     "resources": [
       {
         "bytes": 18369,
@@ -783,7 +783,7 @@
         "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+    "sha256": "f35e18a7bc396e5db388b23c9ec6420e3a0812a1637ebe208a96d25b748c9e76",
     "uri": "render.glb"
   },
   "runtime": {
@@ -909,20 +909,20 @@
       {
         "canopy": false,
         "matrix": [
-          5,
+          4.909999847412109,
           0,
           0,
           0,
           0,
-          5,
+          4.909999847412109,
           0,
           0,
           0,
           0,
-          5,
+          4.909999847412109,
           0,
           0,
-          0,
+          0.039999961853027344,
           0,
           1
         ],
@@ -963,21 +963,21 @@
       {
         "canopy": false,
         "matrix": [
-          4.949999809265137,
+          4.946499824523926,
           0,
           0,
           0,
           0,
-          4.949999809265137,
+          4.946499824523926,
           0,
           0,
           0,
           0,
-          4.949999809265137,
+          4.946499824523926,
           0,
           0,
-          -1.7000000476837158,
-          0,
+          -0.16666704416275024,
+          -0.00727689266204834,
           1
         ],
         "name": "LOD0_MechanicalDark",
@@ -1046,7 +1046,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
   },
-  "runtimeHash": "e81c11ab0f0045a808f3e8932eb2055b772fcb8b1f2fee0739d47dfa9e7bb849",
+  "runtimeHash": "6c7e2e9c712c14d2cc70edd1ff517fc9d7dcb063b00894eef63552e2fae87b3c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

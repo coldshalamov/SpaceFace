@@ -297,7 +297,152 @@ function signal(doc) {
     .box([-1, 1.36, 0], [.33, .45, .41], dark).replace(doc, 'counter');
 }
 
+// Open-topped quarry skip. The donor's stiffeners were sunk just inside
+// the skin. Pull the skin inward so the load ribs and lifting shoes read
+// without growing past the original rim or moving the hoist socket.
+function oreSkip(doc) {
+  new Metal().section(1, [0, 0, 0], [
+    [-1.97, 1.81, 4.27, .41, carbon], [-1.42, 2.11, 4.61, .54, edge],
+    [1.78, 2.31, 4.9, .54], [2.05, 2.33, 4.91, .54, steel],
+    [2.05, 2.14, 4.72, .47, steel], [-1.19, 1.92, 4.28, .45, carbon],
+  ]).replace(doc, 'LOD0_Hull');
+  const iron = new Metal().section(1, [0, 0, 0], [
+    [-2, 1.99, 4.72, .37, carbon], [-1.83, 2.23, 4.79, .44, steel],
+    [-1.61, 2.23, 4.79, .44, edge], [-1.46, 2.01, 4.61, .36],
+  ]);
+  // An open return around the cargo. Sweep the rim by hand so a cap
+  // cannot hide the heap. The two long rails have the same end profile.
+  for (const s of sides) {
+    iron.section(0, [0, 2.027, s * 2.32], [
+      [-5.04, .157, .186, .06, steel], [-4.73, .157, .186, .06, edge],
+      [4.73, .157, .186, .06, steel], [5.04, .157, .186, .06],
+    ]);
+    iron.section(2, [s * 4.91, 2.032, 0], [
+      [-2.27, .19, .166, .06, edge], [2.27, .19, .166, .06],
+    ]);
+    for (let i = -2; i <= 2; i++) {
+      const x = i * 1.98;
+      iron.beam([x * .96, -1.69, s * 2.092], [x, 1.951, s * 2.333], .165, i ? edge : brass, 6);
+      if (!i) continue;
+      // The permanent yellow fork pockets are battered almost to steel.
+      if (Math.abs(i) === 1) {
+        iron.box([x, -1.605, s * 2.22], [1.07, .55, .388], brass)
+          .box([x, -1.61, s * 2.42], [.794, .285, .036], dark);
+      } else {
+        iron.box([x, 1.98, s * 2.296], [.714, .433, .459], brass)
+          .box([x, 2.198, s * 2.296], [.313, .004, .215], dark);
+      }
+    }
+    for (const z of [-1.31, 1.31]) {
+      iron.beam([s * 4.619, -1.71, z], [s * 4.9, 1.965, z], .172, steel, 6);
+    }
+    iron.box([s * 4.986, 1.163, 0], [.129, .519, 1.411], carbon);
+    for (const z of [-.42, -.14, .14]) iron.box([s * 5.06, 1.16, z], [.025, .297, .12], brass);
+  }
+  iron.replace(doc, 'LOD0_Mechanical');
+  const skids = new Metal();
+  for (const s of sides) {
+    skids.box([0, -1.934, s * 1.58], [9.893, .132, .39], steel);
+    // Recessed side panels leave a visible shadow either side of each rib.
+    for (let i = -2; i < 2; i++) {
+      const x = (i + .5) * 1.98;
+      skids.beam([x - .856, -.948, s * 2.147], [x + .857, 1.612, s * 2.319], .103, 1, 5);
+    }
+  }
+  skids.replace(doc, 'LOD0_MechanicalDark');
+}
+
+
+// A municipal bunkhouse has thick pressure hoops and a shaded gallery
+// along its inhabited side. Its stripped sister still carries the mount
+// for the lost array and the two field straps across the patched bay.
+function bunkhouse(doc, abandoned) {
+  const hull = new Metal().radial(0, [0, 0, 0], [
+    [-3.5, 2.39, steel], [-3.36, 2.453, .91], [3.36, 2.453, steel], [3.5, 2.39],
+  ], 16);
+  const band = abandoned ? [.33, .238, .19] : [.135, .291, .308];
+  for (const side of sides) {
+    const x = 3.31 * side;
+    hull.radial(0, [x, 0, 0], [
+      [-.233, 2.436, carbon], [-.175, 2.493, band], [.175, 2.493, carbon], [.233, 2.436],
+    ], 16);
+    // Fore and aft pressure heads leave a flat service flange.
+    const rows = [[3.45, 2.409, .87], [4.46, 2.169, .83],
+      [5.12, 1.712, .76], [5.54, 1.092, steel], [5.57, .937, dark]];
+    if (side < 0) rows.reverse();
+    const head = new Metal().radial(0, [0, 0, 0], rows.map(([u, r, c]) => [u * side, r, c]), 16);
+    // The spun head has a continuous highlight up to the flat service flange.
+    for (let i = 0; i < head.positions.length; i += 3) {
+      if (Math.abs(head.normals[i]) > .999) continue;
+      const x = head.positions[i] - 3.45 * side, y = head.positions[i + 1], z = head.positions[i + 2];
+      const r = Math.hypot(x, y, z);
+      head.normals[i] = x / r;
+      head.normals[i + 1] = y / r;
+      head.normals[i + 2] = z / r;
+    }
+    head.replace(doc, side < 0 ? 'hull_domea' : 'hull_domef');
+  }
+  hull.radial(0, [0, 0, 0], [[5.52, .93, band], [5.75, .86, carbon],
+    [5.75, .62, steel], [5.8, .56, band], [5.888688, .38, carbon]], 12);
+  for (let i = 0; i < 5; i++) {
+    const x = 1.5 * i - 3;
+    hull.section(2, [x, .49, 0], [[2.06, .616, .482, .145, steel],
+      [2.469, .567, .417, .142, dark], [2.485, .47, .332, .099, carbon]]);
+    new Metal().section(2, [x, .49, 0], [
+      [2.453, .463, .327, .113, steel], [2.497, .431, .263, .105, .87],
+    ]).replace(doc, 'win' + i);
+  }
+  hull.box([0, 1.01, 2.234], [7.28, .124, .58], band);
+  // Radiator louvers and a service panel fill the dorsal blind side.
+  hull.section(1, [-1.53, 0, -.24], [[2.194, 1.035, 1.295, .21, carbon],
+    [2.411, 1.035, 1.295, .21, band], [2.532, .93, 1.146, .18, dark]]);
+  for (let i = 0; i < 5; i++) {
+    if (abandoned && i === 3) continue;
+    hull.box([-2.231 + i * .35, 2.56, -.23], [.202, .091, 1.868], abandoned ? steel : .72);
+  }
+  hull.section(1, [2.304, 0, -.084], [
+    [2.17, .588, .989, .197, dark], [2.485, .58, .981, .192, carbon], [2.512, .498, .846, .135, band],
+  ]);
+  for (const z of [-.58, -.29]) hull.box([2.338, 2.535, z], [.592, .069, .149], abandoned ? steel : brass);
+  // The stripped hull lost its belly fairing. Flatten the underside
+  // of the two straps against the shell inside the old keel clearance.
+  if (abandoned) {
+    for (let i = 1; i < hull.positions.length; i += 3) {
+      if (hull.positions[i] < -2.462) hull.positions[i] = -2.462;
+    }
+  }
+  hull.replace(doc, 'hull_shell');
+  new Metal().radial(0, [0, 0, 0], [
+    [-5.58, .698, dark], [-5.805, .804, carbon], [-5.795, 1.032, edge], [-5.6, 1.224, steel], [-5.31, 1.203, carbon],
+  ], 16).replace(doc, 'collar');
+  const mast = new Metal().radial(1, [.8, 0, 0], [
+    [2.237, .471, carbon], [2.629, .471, edge], [2.74, .219, steel], [3.496, .166, carbon],
+  ], 8);
+  if (abandoned) {
+    mast.beam([.79, 3.55, .64], [.82, 3.55, -1.438], .097, .77, 6);
+    new Metal().section(2, [1.64, -.35, 0], [
+      [2.139, .788, .705, .13, carbon], [2.412, .848, .666, .11, steel],
+      [2.516, .771, .617, .114, .76],
+    ]).box([1.19, -.34, 2.535], [.16, 1.481, .088], carbon)
+      .box([2.11, -.34, 2.535], [.16, 1.481, .088], carbon).replace(doc, 'breach_patch');
+    new Metal().section(2, [.18, .118, 0], [
+      [2.104, .726, .47, .214], [2.487, .483, .381, .163, steel],
+      [2.527, .446, .35, .128, dark],
+    ]).replace(doc, 'scorch');
+    new Metal().radial(0, [0, -.552, -.831], [[-5.888688, .682, carbon], [-5.842, .803, .62],
+      [-5.657, .803, steel]], 12).replace(doc, 'hatch_open');
+  } else {
+    new Metal().radial(0, [0, 0, 0], [[-5.888688, .572, carbon], [-5.888688, .77, .67],
+      [-5.76, .868, steel]], 12).replace(doc, 'hatch');
+    mast.beam([.8, 3.49, 0], [1.274, 2.336, 1.02], .078, steel, 6);
+  }
+  mast.replace(doc, 'mast');
+}
+
 const builders = new Map([
+  ['habitat_pod', doc => bunkhouse(doc, false)],
+  ['habitat_pod_derelict', doc => bunkhouse(doc, true)],
+  ['ore_bulk_container', oreSkip],
   ['inspection_platform', inspection], ['passenger_platform', passenger], ['shuttle_dock', shuttle],
   ['tanker_coupling', tanker], ['customs_pylon', customs], ['traffic_signal', signal],
 ]);
