@@ -139,6 +139,33 @@ test('a resumed run brings back the ships and spare parts it paid for', (t) => {
   assert.equal(fresh.state.player.ownedShips[fresh.state.player.activeShipIndex].defId, 'ship_wasp');
 });
 
+test('a ship the new boot already has parked wears what the run left on it', (t) => {
+  storageFor(t);
+  const first = sit(t);
+  const yard = first.sim.registry.get('ships');
+  const boot = (s) => s.player.ownedShips.push({ defId: 'ship_wasp', fittings: ['wpn_pulse_laser_s'] }) - 1;
+  const parked = boot(first.state);
+  // The boot's own gun was taken off it and a paid one bolted on.
+  yard.takeFittedModuleInstance(parked, 0);
+  yard.grantModule({ defId: 'wpn_autocannon_s' });
+  yard.fitModule({ shipIndex: parked, slotIndex: 0, instanceId: first.state.player.moduleInventory.at(-1).instanceId, swarmGrant: true });
+  first.go('arena_intro', 'wave_intro', 'active');
+  first.clear(1);
+  first.toBreak();
+  const kept = first.quit();
+
+  const second = sit(t, kept);
+  const at = boot(second.state);
+  const ctx = { state: second.state, bus: second.bus, registry: second.sim.registry };
+  const count = second.state.player.ownedShips.length;
+  sandbox.restoreSwarmHangar(ctx, kept.ship);
+  assert.deepEqual(second.state.player.ownedShips[at].fittings.filter(Boolean), ['wpn_autocannon_s']);
+  assert.equal(second.state.player.ownedShips.length, count, 'and it is not granted twice');
+  assert.deepEqual(second.state.player.moduleInventory, [], 'the gun it replaced is not a free spare');
+  sandbox.restoreSwarmHangar(ctx, { ...kept.ship, parked: undefined, spares: undefined });
+  assert.deepEqual(second.state.player.ownedShips[at].fittings.filter(Boolean), ['wpn_autocannon_s'], 'an older slot changes nothing');
+});
+
 test('after a Resume the free gun is still the free one, and the paid part still sells', (t) => {
   storageFor(t);
   const arm = (sitting) => {

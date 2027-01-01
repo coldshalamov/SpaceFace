@@ -1140,29 +1140,34 @@ export function applyCombatLabSetup(ctx, validatedSetup) {
   return receipt;
 }
 
-/** Put back the ships a resumed Swarm run had parked and the parts it carried as spares. The fresh
- *  boot already stands in its own starting hull, so only what is missing is granted. */
+/** Put back the ships a resumed Swarm run had parked, each with the parts bolted to it, and its
+ *  spares. The fresh boot already has its starting hull and the earned ones parked: those are not
+ *  granted again, but they wear what the run left on them, not what a new game puts there. */
 export function restoreSwarmHangar(ctx, kept) {
   const ships = sys(ctx, 'ships');
   const p = ctx?.state?.player;
   if (!kept || !ships || !Array.isArray(p?.ownedShips) || !Array.isArray(p.moduleInventory)) return;
-  const present = p.ownedShips.filter((row, index) => row && index !== p.activeShipIndex).map((row) => row.defId);
-  for (const { defId, loadout } of kept.parked || []) {
-    const at = present.indexOf(defId);
-    if (at >= 0) { present.splice(at, 1); continue; }
-    if (!ships.buyShip({ defId, grant: true })) continue;
-    const shipIndex = p.ownedShips.length - 1;
-    for (const part of loadout) {
-      if (!ships.grantModule({ defId: part.defId, reason: 'combat-lab' })) continue;
-      const { instanceId } = p.moduleInventory[p.moduleInventory.length - 1];
-      ships.fitModule({ shipIndex, slotIndex: part.slotIndex, instanceId, swarmGrant: true });
-    }
-  }
   const held = p.moduleInventory.map((item) => item?.defId);
   for (const defId of kept.spares || []) {
     const at = held.indexOf(defId);
     if (at >= 0) held.splice(at, 1);
     else ships.grantModule({ defId, reason: 'combat-lab' });
+  }
+  const present = p.ownedShips.map((_, index) => index).filter((index) => index !== p.activeShipIndex);
+  for (const { defId, loadout } of kept.parked || []) {
+    const at = present.findIndex((index) => p.ownedShips[index]?.defId === defId);
+    if (at < 0 && !ships.buyShip({ defId, grant: true })) continue;
+    const shipIndex = at < 0 ? p.ownedShips.length - 1 : present.splice(at, 1)[0];
+    const { fittings } = p.ownedShips[shipIndex];
+    const wanted = new Map(loadout.map((part) => [part.slotIndex, part.defId]));
+    for (let slotIndex = 0; slotIndex < fittings.length; slotIndex += 1) {
+      if (fittings[slotIndex] && fittings[slotIndex] !== wanted.get(slotIndex)) ships.takeFittedModuleInstance(shipIndex, slotIndex);
+    }
+    for (const [slotIndex, partId] of wanted) {
+      if (fittings[slotIndex] === partId || !ships.grantModule({ defId: partId, reason: 'combat-lab' })) continue;
+      const { instanceId } = p.moduleInventory[p.moduleInventory.length - 1];
+      ships.fitModule({ shipIndex, slotIndex, instanceId, swarmGrant: true });
+    }
   }
 }
 
