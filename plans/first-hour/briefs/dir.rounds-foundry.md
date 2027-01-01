@@ -118,7 +118,7 @@ The [round ledger](../../../src/systems/swarmRoundLedger.js) starts on `run:wave
 | `freightStruck`, `freightKills` | Count the pilot’s contact with freight and attacks on a car. A lethal contact and a death receipt can describe one victim. |
 | `ordnanceKills` | Count returned missiles, lethal Dart packets and victims lost within one tick of an enemy blast. A fresh occupant cannot inherit damage from a recycled slot. |
 | `returnedDartKills` | Count a kill from the pilot redirecting a Dart into a ship or the resulting blast. Gun collateral alone cannot prove a return. |
-| `module.mawFed` | The Foundry’s own Maw swallowed a load for positive hull damage and full pilot credit in round 5. |
+| `module.mawFed` | A round 5 champion swallowed a load for positive hull damage and full pilot credit. Check the hull as well as the score. The Tidal Engine has an intake. Cryo’s Warden has none. |
 | `crusherKills` | A lethal crush can reach the ledger before or after the kill. Look for the matching hull. |
 | `timeS`, `turnAtS`, `module` | The simulation clock gives the clear and turn times. Each twist supplies its own extra facts. |
 
@@ -219,13 +219,13 @@ Read `node scripts/ci/look.mjs long-shots` for the gun and rock approaches. If t
 
 **60 seconds** • Wasps arrive before the Jackal’s introduction. Other Jackals and Darts follow. The [last surge](../../../src/data/swarmEvents.js) switches the ordinary quota to a clock in [the planner](../../../src/systems/survivalWavePlanner.js). That also keeps the enemies in full bodies under Big. Survivors can cross into round 9. Keep their original rewards.
 
-**Swept three mines.** Sweep three distinct armed enemy mines with a moving, loaded Rope or its release for 40. A wreck can brush a fuse without spending its weight. The mine snaps once and deals zero damage to the load. The friendly drift field belongs to the pilot. Keep it out of this count, along with Dart explosions and loose rocks. Check a real Jackal trail and the gap between launch and arming before tuning the number.
+**Swept three mines.** Sweep three distinct armed enemy mines with a moving, loaded Rope or its release for 40. A wreck can brush a fuse without spending its weight. The mine snaps once and deals zero damage to the load. The friendly drift field belongs to the pilot. It shares six mine slots with the room. If four mines are still up, the last two should flank the arriving pack. Compare the placements in `mines` and `mines-big`. Keep friendly mines, Dart explosions and loose rocks out of the sweep count. Check a real Jackal trail and the gap between launch and arming before tuning the number.
 
 ### 9 · Tug of War
 
 **32 new ships** • Four Wasps start the round. The solo Raider arrives at four seconds, followed by a group of four Raiders and three Bruisers. Another Bruiser closes. Allow for the previous round’s survivors when judging pressure.
 
-**Bowled a Bruiser with a Raider.** A 78-ton Raider on its own is light for a fresh 150-ton bow. Bring extra weight or find a target that has already taken a hit. Earn 45 for the lethal pilot release or redirected blow. Follow the Raider’s own generation through wreckage on a flying core. A Bruiser touching a stray Raider or dying to the gun is an ordinary kill. The [Raider pilot](https://github.com/coldshalamov/SpaceFace/actions/runs/53119140001) broke the Bruiser with the released core at tick 2,259. It was still fighting at 95 seconds with 28 kills. Inspect the long pause between kills from 40.7 seconds. The throw worked but this run did not reach the bonus.
+**Bowled a Bruiser with a Raider.** A 78-ton Raider on its own is light for a fresh 150-ton bow. Bring extra weight or find a target that has already taken a hit. Earn 45 for the lethal pilot release or redirected blow. Follow the Raider’s own generation through wreckage on a flying core. A Bruiser touching a stray Raider or dying to the gun is an ordinary kill. The [Raider pilot](https://github.com/coldshalamov/SpaceFace/actions/runs/53119140001) broke the Bruiser with the released core at tick 2,259. It was still fighting at 95 seconds with 28 kills. On [542c9ea246](https://github.com/coldshalamov/SpaceFace/actions/runs/53123102553), the longest gap between kills fell from 17.1 to 11.5 seconds. The pilot still died with 28 kills and 46 shots stopped by stations. Try switching to an exposed flank before the second pass. The throw worked. The bonus remains open.
 
 ### 10 · Corsair Wing
 
@@ -245,7 +245,7 @@ Use [the course](../../../src/data/swarmCourse.js) for the actual opening, turn 
 
 **32 ships** • Five Wasps, four Choir and two Corsairs cover the approach. A Picket is due at four seconds. The three Reavers have seats on the freight. The first loaded departure starts Kiln’s call. Compare the [missile defenses](../../../docs/GAME_EVIDENCE.md) under `picket` separately from the delivery.
 
-**Returned the parcel unopened.** Pull a loaded container off the line before its rider steps down. Keep it moving until it carries the rider out for 60 Scrap. A stalled box puts the passenger back in the fight. A cut alone, someone else’s pull or a replacement rider earns nothing. Follow the marked lane into the tunnel. A box driving into the side wall does not count. The old finish lay beyond the tunnel cap. In [the old approach](https://github.com/coldshalamov/SpaceFace/actions/runs/53113646721) the closest box stayed 470 units away. Starting alongside the marked track caught two boxes locally. Check the sustained pull and the exit separately. Compare ordinary towing and reeling with `node scripts/ci/look.mjs delivery`. The [freight test](../../../test/swarm-course-twists.test.mjs) supplies tension directly. Only the pilot run checks whether the controls can produce it. Check the [award at clear](../../../test/swarm-round-ledger.test.mjs) separately.
+**Returned the parcel unopened.** Pull a loaded container off the line before its rider steps down. Keep it moving until it carries the rider out for 60 Scrap. A stalled box puts the passenger back in the fight. A cut alone, someone else’s pull or a replacement rider earns nothing. Follow the marked lane into the tunnel. A box driving into the side wall does not count. The old finish lay beyond the tunnel cap. In [the old approach](https://github.com/coldshalamov/SpaceFace/actions/runs/53113646721) the closest box stayed 470 units away. Starting alongside the marked track caught the car locally. The [two flights on 542c9ea246](https://github.com/coldshalamov/SpaceFace/actions/runs/53123102553) both sustained the pull for 30 ticks. Reeling cut the box at tick 2,230 and towing at 2,354. Both cleared without a carry. Releasing on the first clean heading still lost the passenger. On the later local flight, getting onto the track before turning west brought the catch forward to tick 1,382. The box came free at 1,505. The rider crossed the west tunnel alive at 1,876. At tick 3,726 the Hornet had 156 hull and the 60 Scrap award. Check the same approach on GitHub. Compare ordinary towing and reeling with `node scripts/ci/look.mjs delivery`. The [freight test](../../../test/swarm-course-twists.test.mjs) supplies tension directly. Only the pilot run checks whether the controls can produce it. Check the [award at clear](../../../test/swarm-round-ledger.test.mjs) separately.
 
 ### 13 · Lights Out
 
@@ -273,7 +273,7 @@ Each remaining round should give the pilot a new use for something they already 
 
 ### 17 · No Small Change
 
-**Paid in large bills.** Send a Bruiser or Anchor through a point defence Screen for 85 Scrap. The heavy must land the killing blow with credit to the pilot. Compare a glancing hit followed by gunfire.
+**Paid in large bills.** Send a Bruiser or Anchor through a point defence Screen for 85 Scrap. The heavy must land the killing blow with credit to the pilot. Compare a glancing hit followed by gunfire. In `node scripts/ci/look.mjs large-bills`, check the gun pass against the tow. A released load needs its own proof even when a direct hit would also pay. The [first tow](https://github.com/coldshalamov/SpaceFace/actions/runs/53123102553) loaded four heavy wrecks and died without releasing one. Check whether closing the gap and keeping the gun working turns those catches into a throw.
 
 ### 18 · Highway Robbery
 
@@ -291,7 +291,7 @@ The [round ledger](../../../test/swarm-round-ledger.test.mjs) and [twist checks]
 
 ### 21 · The Wall
 
-**Punched through with a Wasp.** The Bruisers step forward. Use a Wasp from the loose line against a Bruiser or a flank Anchor for 105 Scrap. A Lawman makes a useful comparison target. Check which body landed the fatal hit.
+**Punched through with a Wasp.** The Bruisers step forward. Use a Wasp from the loose line against a Bruiser or a flank Anchor for 105 Scrap. A Lawman makes a useful comparison target. Compare the gun and sling in `wasp-wall`. Check which body landed the fatal hit.
 
 ### 22 · Chain Gang
 

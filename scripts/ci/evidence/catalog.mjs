@@ -44,6 +44,8 @@ export const pilots = [
   { id: 'passage', question: 'Can a stock Hornet clear Round 16 without hitting live freight and earn 80 Scrap?', helper: 'swarmPassage' },
   { id: 'large-bills', question: 'R17 can a Hornet break a Screen with a heavy hull and collect 85 Scrap?', helper: 'swarmRound17', wave: 17, plays: ['gun', 'tow'] },
   { id: 'wasp-wall', question: 'R21 can a Hornet sling a Wasp through a Bruiser or Anchor and earn 105 Scrap?', helper: 'swarmRound21', wave: 21, plays: ['gun', 'sling'] },
+  { id: 'chain-gang', question: 'R22 can a Hornet swing a shackled ship into its partner and collect 110 Scrap?', helper: 'swarmRound22', wave: 22, plays: ['gun', 'swing'] },
+  { id: 'choir', question: 'R23 can the Hornet pick out the singer before any other zealot falls for 115 Scrap?', helper: 'swarmRound23', wave: 23, plays: ['gun', 'singer'] },
   { id: 'raid-throw', question: 'Can the Hitch sling a raider into a kill on both Adventure openings? What did it actually hit?', helper: 'adventureRaidThrow' },
 ];
 

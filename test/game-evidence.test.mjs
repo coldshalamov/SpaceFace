@@ -128,7 +128,9 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
     names.push(key);
     if (key === 'delivery') return { status: 0, stdout: '{"wave":12,"seed":4,"play":"tow"}\n{truncated' };
     if (key === 'large-bills') return { status: 0, stdout: '{"wave":17,"seed":4,"play":"gun"}\n{"wave":17,"seed":5,"play":"tow"}' };
-    if (key === 'wasp-wall') return { status: 0, stdout: '{"wave":21,"seed":4,"play":"gun"}\n{"wave":21,"seed":4,"play":"sling","earned":false}' };
+    const comparison = pilots.find(p => p.id === key && p.plays);
+    if (comparison) return { status: 0, stdout: comparison.plays.map(play =>
+      JSON.stringify({ wave: comparison.wave, seed: 4, play, earned: false })).join('\n') };
     return { status: key === 'bomb' ? 1 : 0, stdout: '[save] test profile\n{"wave":2,"alive":false}\n',
       stderr: 'AssertionError [ERR_ASSERTION]: private data\n    at carry (file:///private/test/helpers/swarmBombCarry.mjs:100:12)' };
   } });
@@ -140,6 +142,7 @@ test('worker data preserves actual outcomes, argv and partial progress if a late
   assert.equal(json(join(out, 'delivery', 'rows.json')).length, 1);
   assert.match(result.entries.find(e => e.id === 'large-bills').problem, /same-seed R17/);
   assert.equal(result.entries.find(e => e.id === 'wasp-wall').status, 'pass', 'two complete flights can miss the award');
+  assert.deepEqual(json(join(out, 'chain-gang', 'rows.json')).map(r => r.play), ['gun', 'swing']);
   const failure = describe(lookup('bomb'), { dir: out, run: 33, runAttempt: 2, runSha: sha });
   assert.equal(failure.entries[0].problem, 'assertion at test/helpers/swarmBombCarry.mjs:100');
   assert.doesNotMatch(JSON.stringify(result), /private/);

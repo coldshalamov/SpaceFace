@@ -73,7 +73,8 @@ async function run(reel) {
     bus.on('tether:latched', e => {
       if (e.sourceId !== pilot.id) return;
       const seated = live.some(s => s.box.id === e.targetId && s.rider.data.swarmFreightRider?.memberId === e.targetId);
-      row.catches.push({ tick: tick(), target: e.targetId, matched: e.previewMatched, seated });
+      row.catches.push({ tick: tick(), target: e.targetId, matched: e.previewMatched, seated,
+        context: e.context, receipt: e.selectionReceiptId ?? null });
     });
     bus.on('freight:released', e => {
       if (e.actorId !== pilot.id || e.reason !== 'line_tension') return;
@@ -189,7 +190,8 @@ async function run(reel) {
         tap('KeyF', pilot.pos);
         nextTry = i + 22;
       } else if (held == null && catchable && i >= nextTry) {
-        row.attempts.push({ tick: i, box: target.box.id, range: Math.round(range(target.box)) });
+        row.attempts.push({ tick: i, box: target.box.id, range: Math.round(range(target.box)),
+          previousMark: state.masslineAcquisition?.selected?.targetId ?? null });
         tap('KeyF', target.box.pos);
         nextTry = i + 22;
       }
