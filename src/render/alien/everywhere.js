@@ -99,8 +99,8 @@ export function createEverywhere() {
         const q = rings[i], power = q.lamp ?? q.light*Math.min(1,wants[i]/6);
         if (power>strength) { source = q; strength = power; }
       }
-      lamp.position.set(source.x,source.high + 14,-source.y);
-      lamp.distance = Math.min(285,55+source.r*1.4);
+      lamp.position.set(source.x,source.high + (source.flash ? 31 : 14),-source.y);
+      lamp.distance = source.flash ? 285 : Math.min(225,55+source.r*1.4);
       lamp.intensity = F.calm ? 0 : 740*strength*F.fade;
       const working = strength>0;
       if (working) {

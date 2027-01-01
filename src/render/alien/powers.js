@@ -85,14 +85,16 @@ export function createPowers(rings, wants, crew) {
       if (!c.on || c.boom >= 0 || c.gone >= 0) continue;
       const key = 'bomb' + c.id + '/', sink = c.held ? unit((c.age-c.stuck)/.19) : 0;
       // The plate is command-fired. Wind down on contact then breathe until the receipt.
-      const turn = 2.8*Math.min(c.age, .5) + .63*c.age;
-      const radius = (6 + .28*c.r)*(1-.42*sink);
+      const seated = c.held ? Math.max(0,c.age-c.stuck) : 0;
+      const wind = unit(seated/1.6), pulse = .5-.5*Math.cos(6*seated+6*seated*Math.min(1.6,seated));
+      const turn = 2.8*Math.min(c.age, .5) + .63*c.age + pulse*.17;
+      const radius = (8 + .42*c.r)*(1-.21*sink+.24*wind+.16*pulse);
       for (let j=0;j<3;j++) {
-        put(key+j, 3, c, radius*(1-.13*j), .81 + .24*Math.sin(turn*4+j*2),
+        put(key+j, 5, c, radius*(1-.14*j), .82 + .23*Math.sin(turn*4+j*2)+pulse*.23,
           { mode: 3, a: j*1.05 + turn*(j===1?-1:1), b: .51+.2*Math.sin(turn+j),
-            whole: c.held ? .69 : 1, spin: j-1, hole: .84, arrive: .045 });
+            whole: c.held ? .84 : 1, spin: j-1, hole: .73, arrive: .045, rise:radius*.35, lamp:1.3+.8*pulse });
       }
-      if (c.armed) put(key+'reach', 16, c, c.reach, .42, { mode: 1, hole:.984, ripple:.14, arrive:.09 });
+      if (c.armed) put(key+'reach', 16, c, c.reach, .36, { mode: 1, hole:.984, ripple:.14, arrive:.09, lamp:0 });
     }
     for (let i=0;i<w.edgeN;i++) {
       const e = w.edges[i], c = e.by;
@@ -106,8 +108,9 @@ export function createPowers(rings, wants, crew) {
         const u = (b.age-j*.052)/CHARGE.flyS;
         if (u<0 || u>1.19) continue;
         const k = 1-(1-unit(u))**2;
-        put('bomb'+b.id+'/'+j, 5+Math.round(k*10), b, Math.min(b.reach,4+k*(b.reach-4)),
-          (1.32-j*.19)*unit((1.19-u)/.32), { mode:1, hole:.948+j*.013, ripple:.34, arrive:.001 });
+        put('bomb'+b.id+'/'+j, 9+Math.round(k*16), b, Math.min(b.reach,4+k*(b.reach-4)),
+          (2.12-j*.31)*unit((1.19-u)/.32), { mode:1, hole:.87+j*.024, ripple:.68, arrive:.001,
+            lamp: 19*(1-unit(u))**2+1, flash: true });
       }
     }
   }
