@@ -13,15 +13,21 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
     rock: steel, wall: steel, trim: steel, hatch: steel, white: new T.MeshBasicMaterial(),
     stencil: new T.Texture(), sinter: new T.Texture(),
   };
-  const site = { rooms: rooms.filter(room => room.id === 'well') };
+  const gate = { broken: false };
+  const site = { rooms: rooms.filter(room => ['well', 'haulway'].includes(room.id)), doors: [null, null, gate] };
   const update = stone(root, k, site);
   assert.equal(root.getObjectByName('Tare well').userData.drawers, 200);
   const fire = root.getObjectByProperty('isPointLight', true);
   update(site, 1);
   assert.ok(fire.intensity > 0);
+  const haulway = root.getObjectByName('Tare haulway');
+  assert.equal(haulway.visible, false);
+  gate.broken = true;
   site.out = 2;
   update(site, 4);
   assert.equal(fire.intensity, 0);
+  assert.equal(haulway.visible, true);
+  assert.equal(root.getObjectByProperty('isSpotLight', true).intensity, 0);
   root.updateMatrixWorld();
   const ids = new Set();
   root.traverse(m => {
@@ -35,6 +41,7 @@ test('Well has two hundred recessed drawers and the molten bed goes dark with th
     }
     if (m.isInstancedMesh) assert.ok(m.instanceMatrix.array.every(Number.isFinite));
   });
+  for (let i = -5; i < 8; i++) assert.ok(ids.has('gallery/0/landing/' + i));
   for (let i = 0; i < 200; i++) assert.ok(ids.has('cell/' + i + '/frame'));
   for (let i = 0; i < 11; i++) assert.ok(ids.has('hearth/grate/' + i));
 });
