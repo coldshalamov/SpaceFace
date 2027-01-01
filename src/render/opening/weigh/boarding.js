@@ -1,3 +1,4 @@
+import { trainWireMaterial } from '../trainWire.js';
 import * as T from 'three';
 import { at } from '../well/kit.js';
 import { centre } from './bore.js';
@@ -63,32 +64,7 @@ export function boarding(road, steel, site, cast) {
   const bulbs = batch(new T.SphereGeometry(1,10,6),5);
   const lantern = at(group,new T.PointLight(0xffad55,0,5));
   const strands = batch(new T.CylinderGeometry(1,1,1,9,1,true),12*12);
-  // Helical lay follows each section in local coordinates. Fade the grooves
-  // before the pitch falls below a pixel.
-  strands.material = new T.ShaderMaterial({
-    vertexShader: `
-      varying vec2 thread;
-      varying vec3 shade;
-      varying float rim;
-      void main(){
-        thread=uv;
-        shade=instanceColor;
-        vec4 q=modelViewMatrix*instanceMatrix*vec4(position,1.);
-        rim=max(0.,dot(normalize(mat3(modelViewMatrix*instanceMatrix)*normal),normalize(-q.xyz)));
-        gl_Position=projectionMatrix*q;
-      }`,
-    fragmentShader: `
-      varying vec2 thread;
-      varying vec3 shade;
-      varying float rim;
-      void main(){
-        float pitch=thread.x*5.-thread.y*6.;
-        float twist=.5+.5*cos(pitch*6.28318)*(1.-smoothstep(.24,.63,fwidth(pitch)));
-        gl_FragColor=vec4(shade*(.14+.58*rim+twist*twist*.95),1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
+  strands.material = trainWireMaterial();
   const grit = batch(new T.OctahedronGeometry(), 128);
   const tint = new T.Color();
   function put(m, color, strength) {

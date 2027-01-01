@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VUG } from '../../../features/tare/vug.js';
 import { at } from '../well/kit.js';
 import { roomStage } from '../well/stage.js';
-import { prisonRopes } from '../well/ropes.js';
+import { towWire } from './towWire.js';
 import { fitDrawer } from '../thing/drone.js';
 import { garden } from './garden.js';
 import { crystal, shaft, lampDust } from './crystal.js';
@@ -77,9 +77,7 @@ export async function vugView(site, canvas, flight) {
   root.add(player.root,pell.root,blue,warm,wick);
   const camera = new T.PerspectiveCamera(64,1,.08,110);
   const target = new T.Vector3(), ray = new T.Vector3(), hit = new T.Vector3();
-  const tether = { state:site.state, pilot:{ pos:player.root.position }, guards:[], lines:[] };
-  const line = { b:{}, runtime:{restLength:9} };
-  const rope = prisonRopes(root,tether);
+  const rope = towWire(root);
   function resize() {
     stage.resize();
     camera.aspect = innerWidth/innerHeight;
@@ -185,13 +183,8 @@ export async function vugView(site, canvas, flight) {
       blue.position.set(p.x+1.6,2.35,p.z+1.4);
       blue.intensity=18;
     }
-    tether.lines.length = 0;
-    if (rock.lump.visible || v.line) {
-      line.b.pos = v.line ? b : rock.lump.position;
-      line.pull = v.line ? Math.min(1,v.tug) : 1-ease(now,5.92,6.2);
-      tether.lines.push(line);
-    }
-    rope(now,camera);
+    const end=v.line ? b : rock.lump.visible ? rock.lump.position : null;
+    rope(player.root.position,end,v.line ? Math.min(1,v.tug) : 1-ease(now,5.92,6.2),now);
     heads.update(camera.position,now);
     heads.visible(now>4.8 && (!v.answer || now-v.answer<9.55));
   }
